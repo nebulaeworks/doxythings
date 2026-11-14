@@ -12,13 +12,13 @@ test:
 	go test ./...
 
 # DOXYGO is the doxygo filter that lets Doxygen read Go
-# (github.com/nebulaeworks/doxygo): "go install" it, or point this at a
-# checkout's binary, e.g. make docs DOXYGO=../doxygo/bin/doxygo.
-DOXYGO ?= $(shell command -v doxygo)
+# (github.com/nebulaeworks/doxygo). By default it is the version pinned in
+# go.mod as a tool; override it to use another build, e.g.
+# make docs DOXYGO=../doxygo/bin/doxygo.
+DOXYGO ?= $(shell go tool -n doxygo)
 
 # docs builds this repository's own Doxygen documentation into build/docs.
 docs:
-	@test -n "$(DOXYGO)" || { echo "doxygo not found: go install github.com/nebulaeworks/doxygo@latest, or set DOXYGO"; exit 1; }
 	mkdir -p build/docs
 	DOXYGO=$(abspath $(DOXYGO)) doxygen Doxyfile
 
