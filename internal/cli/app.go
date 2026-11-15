@@ -90,7 +90,7 @@ func NewApp(stdout, stderr io.Writer, version string) *App {
 		Stderr:  stderr,
 		Version: version,
 		commands: []Command{
-			&doxygenCommand{}, &htmlCommand{}, &initCommand{}, &versionCommand{},
+			&doxygenCommand{}, &htmlCommand{}, &initCommand{}, &graphCommand{}, &versionCommand{},
 		},
 	}
 }
