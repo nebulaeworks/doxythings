@@ -158,6 +158,10 @@ func (x *extractor) declare(n *Node, key, kind, name string, sc scopeFrame, attr
 	if sc.internal {
 		e.Linkage = "internal"
 	}
+	e.Sig = sig
+	if n.Loc != nil && n.Loc.SpellingLoc != nil {
+		e.Tags = []string{"generated"} // its name comes from a macro, as Catch2's test cases do
+	}
 	if ok {
 		endLine := 0
 		if end, ok2 := x.path(n.End); ok2 && end.File == site.File {
@@ -225,7 +229,8 @@ func (x *extractor) namespace(n *Node, sc scopeFrame) {
 	}
 	key := "c:" + qualify(sc.qname, name)
 	inner := scopeFrame{key: key, qname: qualify(sc.qname, name), internal: internal}
-	x.declare(n, key, "namespace", name, sc, nil, "")
+	own := scopeFrame{key: sc.key, qname: sc.qname, internal: internal, access: sc.access}
+	x.declare(n, key, "namespace", name, own, nil, "") // an anonymous namespace itself has internal linkage
 	x.ids[n.ID] = key
 	x.scopes[n.ID] = inner
 	for _, c := range n.Inner {

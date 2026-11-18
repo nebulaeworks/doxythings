@@ -173,6 +173,7 @@ func TestFixtureEntities(t *testing.T) {
 		}
 	}
 	check("shapes", "namespace", "", "")
+	check("shapes::(anonymous)", "namespace", "", "internal")
 	check("shapes::Shape", "class", "", "", "abstract")
 	check("shapes::Shape::area", "method", "public", "", "virtual", "pure", "const")
 	check("shapes::Canvas::shapes_", "field", "private", "")
@@ -181,5 +182,24 @@ func TestFixtureEntities(t *testing.T) {
 	check("shapes::twice", "function-template", "", "", "template")
 	if by["shapes::Canvas::total"].Parent != "c:shapes::Canvas" {
 		t.Errorf("Canvas::total parent = %q", by["shapes::Canvas::total"].Parent)
+	}
+}
+
+/**
+ * TestGeneratedEntities checks that an entity whose name a macro writes is
+ * tagged generated, and that ordinary entities are not.
+ *
+ * @param t The test.
+ */
+func TestGeneratedEntities(t *testing.T) {
+	g := fixtureGraph(t)
+	for _, e := range g.Entities {
+		generated := false
+		for _, tag := range e.Tags {
+			generated = generated || tag == "generated"
+		}
+		if want := e.QName == "shapes::generatedOne"; generated != want {
+			t.Errorf("%s: generated tag is %v, want %v", e.QName, generated, want)
+		}
 	}
 }

@@ -72,6 +72,11 @@ T twice(T value) {
     return value + value;
 }
 
+#define MAKE_GETTER(name, value) \
+    int name() { return value; }
+
+MAKE_GETTER(generatedOne, 1)
+
 double demo() {
     Canvas canvas;
     Circle* raw = new Circle(2.0);
