@@ -13,7 +13,7 @@ OUTPUT_DIRECTORY       = build/docs
 INPUT                  = README.md cmd internal
 RECURSIVE              = YES
 FILE_PATTERNS          = *.go *.md
-EXCLUDE_PATTERNS       = *_test.go */testdata/*
+EXCLUDE_PATTERNS       = *_test.go */testdata/* */web/*
 EXTENSION_MAPPING      = go=C++
 FILTER_PATTERNS        = *.go=$(DOXYGO)
 USE_MDFILE_AS_MAINPAGE = README.md

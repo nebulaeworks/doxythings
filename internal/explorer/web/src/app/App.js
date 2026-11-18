@@ -1,0 +1,145 @@
+import { GraphLoader } from '../model/GraphLoader.js';
+import { Recipe } from '../recipe/Recipe.js';
+import { Store } from '../state/Store.js';
+import { CommandBus } from '../state/CommandBus.js';
+import { SelectCommand } from '../state/SelectCommand.js';
+import { ElkLayoutEngine } from '../layout/ElkLayoutEngine.js';
+import { CytoscapeLayoutEngine } from '../layout/CytoscapeLayoutEngine.js';
+import { LayoutSwitcher } from '../layout/LayoutSwitcher.js';
+import { CytoscapeRenderer } from '../render/CytoscapeRenderer.js';
+import { Canvas } from '../ui/Canvas.js';
+import { ContextMenu } from '../ui/ContextMenu.js';
+import { DocModal } from '../ui/DocModal.js';
+import { ExclusionList } from '../ui/ExclusionList.js';
+import { Legend } from '../ui/Legend.js';
+import { EntityPanel } from '../ui/EntityPanel.js';
+import { RecipePanel } from '../ui/RecipePanel.js';
+import { Toolbar } from '../ui/Toolbar.js';
+import { TreeView } from '../ui/TreeView.js';
+import { ViewService } from './ViewService.js';
+import { UrlSync } from './UrlSync.js';
+import { Toast } from '../ui/Toast.js';
+
+/**
+ * The composition root: the one place that knows every part of the
+ * application and how they connect. Everything else receives what it needs
+ * through its constructor.
+ */
+export class App {
+  /** The browser window. @type {Window} */
+  #window;
+
+  /**
+   * Create the application.
+   *
+   * @param {Window} window The browser window, which provides the graph data,
+   * the page's elements and the drawing libraries.
+   */
+  constructor(window) {
+    this.#window = window;
+  }
+
+  /**
+   * Build the application and show it. A graph that cannot be read is
+   * reported on the page instead.
+   */
+  start() {
+    const doc = this.#window.document;
+    let graph;
+    try {
+      graph = GraphLoader.fromGlobal(this.#window);
+    } catch (error) {
+      doc.getElementById('canvas').textContent = error.message;
+      return;
+    }
+    const config = this.#window.DOXYTHINGS_CONFIG ?? {};
+    const store = new Store(graph, UrlSync.read(this.#window) ?? Recipe.empty());
+    const bus = new CommandBus(store);
+    const views = new ViewService(store);
+    const get = (id) => doc.getElementById(id);
+
+    const docs = new DocModal(get('docs'), store, bus, config.docBase ?? '');
+    const menu = new ContextMenu(get('menu'), store, bus, docs, views);
+    const measurer = doc.createElement('canvas').getContext('2d');
+    measurer.font = '12px system-ui, sans-serif';
+    const measure = (text) => measurer.measureText(text).width;
+    const elk = new this.#window.ELK();
+    const cytoscape = this.#window.cytoscape;
+    const choices = [
+      { id: 'elk-layered', label: 'ELK · layered', engine: new ElkLayoutEngine(elk, measure) },
+      {
+        id: 'elk-stress',
+        label: 'ELK · stress',
+        engine: new ElkLayoutEngine(elk, measure, 'stress'),
+      },
+      { id: 'elk-force', label: 'ELK · force', engine: new ElkLayoutEngine(elk, measure, 'force') },
+      { id: 'elk-tree', label: 'ELK · tree', engine: new ElkLayoutEngine(elk, measure, 'mrtree') },
+      {
+        id: 'cy-fcose',
+        label: 'Cytoscape · fcose',
+        engine: new CytoscapeLayoutEngine(cytoscape, measure, 'fcose', { quality: 'default' }),
+      },
+    ];
+    let storage = null;
+    try {
+      storage = this.#window.localStorage;
+    } catch {
+      // blocked storage: the choice is not remembered
+    }
+    const engine = new LayoutSwitcher(choices, storage);
+    const reduceMotion = this.#window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const makeRenderer = (container, handlers) =>
+      new CytoscapeRenderer(
+        this.#window.cytoscape,
+        container,
+        doc.documentElement,
+        handlers,
+        reduceMotion ? 0 : 300,
+      );
+    const canvas = new Canvas(get('canvas'), store, bus, views, engine, makeRenderer, menu);
+    const toggleSidebar = () => get('main').classList.toggle('sidebar-hidden');
+
+    const components = [
+      docs,
+      menu,
+      canvas,
+      new Toolbar(get('toolbar'), store, bus, canvas, toggleSidebar, engine),
+      new TreeView(get('tree'), store, bus, views, menu),
+      new EntityPanel(get('entity'), store, bus, views, docs),
+      new ExclusionList(get('excluded'), store, bus, get('excluded-summary')),
+      new RecipePanel(get('recipe'), store, bus, views),
+      new Legend(get('legend'), store, bus),
+    ];
+    for (const c of components) c.mount();
+
+    const toast = new Toast(doc);
+    if (UrlSync.present(this.#window) && UrlSync.read(this.#window) === null)
+      toast.show('The link’s view could not be read, so the default view is shown.');
+    new UrlSync(this.#window, store, bus, (text) => toast.show(text)).start();
+    this.#window
+      .matchMedia('(prefers-color-scheme: dark)')
+      .addEventListener('change', () => canvas.restyle());
+    doc.addEventListener('keydown', (e) => this.#shortcut(e, bus));
+  }
+
+  /**
+   * Handle the keyboard shortcuts: undo, redo and clearing the selection.
+   *
+   * @param {KeyboardEvent} event The key event.
+   * @param {CommandBus} bus Carries out commands.
+   */
+  #shortcut(event, bus) {
+    if (event.target.matches?.('input, textarea, select')) return;
+    const mod = event.ctrlKey || event.metaKey;
+    if (mod && event.key.toLowerCase() === 'z') {
+      event.preventDefault();
+      if (event.shiftKey) bus.redo();
+      else bus.undo();
+    } else if (mod && event.key.toLowerCase() === 'y') {
+      event.preventDefault();
+      bus.redo();
+    } else if (event.key === 'Escape') {
+      bus.execute(new SelectCommand(null));
+    }
+  }
+}
