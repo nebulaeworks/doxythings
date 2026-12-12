@@ -17,6 +17,7 @@ import { RecipePanel } from '../ui/RecipePanel.js';
 import { Toolbar } from '../ui/Toolbar.js';
 import { TreeView } from '../ui/TreeView.js';
 import { ViewService } from './ViewService.js';
+import { UmlNotation } from '../notation/UmlNotation.js';
 import { UrlSync } from './UrlSync.js';
 import { Toast } from '../ui/Toast.js';
 
@@ -61,23 +62,26 @@ export class App {
     const docs = new DocModal(get('docs'), store, bus, config.docBase ?? '');
     const menu = new ContextMenu(get('menu'), store, bus, docs, views);
     const measurer = doc.createElement('canvas').getContext('2d');
-    measurer.font = '12px system-ui, sans-serif';
-    const measure = (text) => measurer.measureText(text).width;
+    const measure = (text, font) => {
+      measurer.font = font;
+      return measurer.measureText(text).width;
+    };
+    const notation = new UmlNotation(graph, measure);
     const elk = new this.#window.ELK();
     const cytoscape = this.#window.cytoscape;
     const choices = [
-      { id: 'elk-layered', label: 'ELK · layered', engine: new ElkLayoutEngine(elk, measure) },
+      { id: 'elk-layered', label: 'ELK · layered', engine: new ElkLayoutEngine(elk, notation) },
       {
         id: 'elk-stress',
         label: 'ELK · stress',
-        engine: new ElkLayoutEngine(elk, measure, 'stress'),
+        engine: new ElkLayoutEngine(elk, notation, 'stress'),
       },
-      { id: 'elk-force', label: 'ELK · force', engine: new ElkLayoutEngine(elk, measure, 'force') },
-      { id: 'elk-tree', label: 'ELK · tree', engine: new ElkLayoutEngine(elk, measure, 'mrtree') },
+      { id: 'elk-force', label: 'ELK · force', engine: new ElkLayoutEngine(elk, notation, 'force') },
+      { id: 'elk-tree', label: 'ELK · tree', engine: new ElkLayoutEngine(elk, notation, 'mrtree') },
       {
         id: 'cy-fcose',
         label: 'Cytoscape · fcose',
-        engine: new CytoscapeLayoutEngine(cytoscape, measure, 'fcose', { quality: 'default' }),
+        engine: new CytoscapeLayoutEngine(cytoscape, notation, 'fcose', { quality: 'default' }),
       },
     ];
     let storage = null;
@@ -94,7 +98,8 @@ export class App {
         container,
         doc.documentElement,
         handlers,
-        reduceMotion ? 0 : 300,
+        notation,
+        reduceMotion ? 0 : 450,
       );
     const canvas = new Canvas(get('canvas'), store, bus, views, engine, makeRenderer, menu);
     const toggleSidebar = () => get('main').classList.toggle('sidebar-hidden');

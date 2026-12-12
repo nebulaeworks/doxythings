@@ -1,43 +1,62 @@
 import { Component } from './Component.js';
 import { Dom } from './Dom.js';
+import { RelationSwatch } from './RelationSwatch.js';
+import { RelationStyle } from '../render/RelationStyle.js';
 
 /**
- * Explains what the picture's marks mean: the colours of boxes and lines,
- * the number after a name, the double border and the dashed lines.
+ * Explains what the picture's marks mean: the UML shapes of boxes, the
+ * visibility marks, the number after a name and how each relation kind's
+ * line is drawn.
  */
 export class Legend extends Component {
+  /** What each relation kind's line means, for the kinds UML has words for. @type {Object<string, string>} */
+  static MEANING = {
+    inherits: 'inherits from: UML generalisation, the triangle at the base',
+    instantiates: 'instantiates a template',
+    'uses-type': 'uses the type: a UML dependency',
+    includes: 'includes the file',
+    calls: 'calls',
+    throws: 'throws',
+    reads: 'reads',
+    writes: 'writes',
+    owns: 'owns: UML composition, the filled diamond at the owner',
+    borrows: 'refers to without owning: UML aggregation, the hollow diamond at the holder',
+    creates: 'creates',
+    transfers: 'hands ownership over',
+  };
+
   /**
    * Draw the legend. It depends on the graph only, so it is drawn once.
    */
   render() {
     Dom.clear(this.root);
     const graph = this.store.graph;
-    const categories = [
-      ...new Set([...new Set(graph.relations.map((r) => r.kind))].map((k) => graph.relationCategory(k))),
+    const present = new Set(graph.relations.map((r) => r.kind));
+    const kinds = [
+      ...RelationStyle.kinds.filter((k) => present.has(k)),
+      ...[...present].filter((k) => !RelationStyle.kinds.includes(k)).sort(),
     ];
-    const row = (swatch, text) =>
-      Dom.el('li', {}, swatch, Dom.el('span', { text }));
-    const box = (cls) => Dom.el('span', { class: `swatch box ${cls}` });
-    const line = (cls) => Dom.el('span', { class: `swatch line ${cls}` });
+    const row = (swatch, text) => Dom.el('li', {}, swatch, Dom.el('span', { text }));
+    const text = (t) => Dom.el('span', { class: 'swatch count', text: t });
+    const label = (k) => graph.relationKinds[k]?.label ?? k;
     Dom.append(
       this.root,
-      Dom.el('h4', { text: 'Boxes' }),
+      Dom.el('h4', { text: 'Boxes (UML)' }),
       Dom.el(
         'ul',
         { class: 'legend' },
-        row(box('scope'), 'Namespace or module'),
-        row(box('type'), 'Class, struct or other type'),
-        row(box('callable'), 'Function or method'),
-        row(box('variable'), 'Variable or field'),
-        row(Dom.el('span', { class: 'swatch count', text: '(12)' }), 'Entities inside that are not shown yet'),
-        row(box('hidden'), 'Double border: it has hidden contents. Double-click to open it.'),
+        row(RelationSwatch.box('class'), 'Class: its name over a body. Closed, the body shows … when there is more inside; open, it lists the attributes, then the operations, as rows that lines attach to. «struct», «enumeration» and «template» say what kind of type it is.'),
+        row(RelationSwatch.box('package'), 'Package: a namespace or module'),
+        row(RelationSwatch.box('item'), 'A function or variable outside any class'),
+        row(text('+ # -'), 'Public, protected, private. Underlined: static. Italics: abstract or pure virtual.'),
+        row(text('(12)'), 'Entities inside that are not shown yet. Double-click a box to open it.'),
       ),
       Dom.el('h4', { text: 'Lines' }),
       Dom.el(
         'ul',
         { class: 'legend' },
-        ...categories.map((c) => row(line(c), `${c}; the arrow points at what is used`)),
-        row(line('dashed'), 'Dashed: not certain (through a template, or a possible override)'),
+        ...kinds.map((k) => row(RelationSwatch.of(graph, k), Legend.MEANING[k] ?? label(k))),
+        row(Dom.el('span', { class: 'swatch line faint' }), 'Faint: not certain (through a template, or a possible override)'),
       ),
       Dom.el('h4', { text: 'Entity list' }),
       Dom.el(
@@ -57,7 +76,7 @@ export class Legend extends Component {
       ),
       Dom.el('p', {
         class: 'muted',
-        text: 'Click a line to see why it is drawn. A line between two open boxes stands for a relation between members inside them.',
+        text: 'Each relation kind has its own line. Click a line to see why it is drawn. A line between two closed boxes stands for the relations between what is inside them.',
       }),
     );
   }

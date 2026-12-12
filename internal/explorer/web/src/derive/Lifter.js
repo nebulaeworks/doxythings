@@ -4,9 +4,9 @@ import { ViewEdge } from './ViewEdge.js';
 /**
  * Turns relations into edges. A relation between two entities that are not
  * shown is lifted onto the nearest box that is: the box containing each end.
- * Everything that ends up between the same two boxes, whatever its kind,
- * merges into one edge that remembers it, so the number of lines follows the
- * number of visible boxes and not the number of relations underneath.
+ * Everything of one kind that ends up between the same two boxes merges into
+ * one edge that remembers it, so the number of lines follows the number of
+ * visible boxes and kinds, not the number of relations underneath.
  */
 export class Lifter {
   /** The graph. @type {Graph} */
@@ -57,7 +57,6 @@ export class Lifter {
   edges(settings) {
     const certainty = new Set(settings.certainty);
     const merged = new Map();
-    const categoryOf = (kind) => this.#graph.relationCategory(kind);
     for (const r of this.#graph.relations) {
       if (!this.#context.relationEnabled(r) || !certainty.has(r.certainty)) continue;
       const a = this.#graph.entity(r.from);
@@ -67,11 +66,11 @@ export class Lifter {
       const to = this.lift(b);
       if (from === null || to === null || from === to || from.contains(to) || to.contains(from))
         continue;
-      const key = `${from.id}|${to.id}`;
-      if (!merged.has(key)) merged.set(key, new ViewEdge(from, to, categoryOf));
+      const key = ViewEdge.key(from.id, to.id, r.kind);
+      if (!merged.has(key))
+        merged.set(key, new ViewEdge(from, to, r.kind, this.#graph.relationCategory(r.kind)));
       merged.get(key).add(r, CERTAINTY_ORDER);
     }
-    const edges = [...merged.values()].filter((e) => e.weight >= settings.minWeight);
-    return edges;
+    return [...merged.values()].filter((e) => e.weight >= settings.minWeight);
   }
 }

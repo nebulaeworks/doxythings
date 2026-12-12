@@ -15,7 +15,7 @@ const m = (qname) => new Matcher({ qname });
 const shown = (view) => [...view.nodes.values()].map((n) => n.entity.qname).sort();
 const edge = (view, kind, from, to) =>
   view.edges.find(
-    (e) => e.kinds.has(kind) && e.from.entity.qname === from && e.to.entity.qname === to,
+    (e) => e.kind === kind && e.from.entity.qname === from && e.to.entity.qname === to,
   );
 
 test('the default view shows only the named namespaces', () => {
@@ -49,7 +49,7 @@ test('expand shows contents, collapse takes them away again, later wins', () => 
   );
 });
 
-test('relations lift onto the visible boxes and share one line per pair', () => {
+test('relations lift onto the visible boxes and share one line per pair and kind', () => {
   const v = deriver.derive(g, Recipe.empty().withRule(new ExpandRule(m('shapes'), 1)));
   assert.equal(edge(v, 'inherits', 'shapes::Circle', 'shapes::Shape').weight, 1);
   const owns = edge(v, 'owns', 'shapes::Canvas', 'shapes::Shape');
@@ -58,9 +58,12 @@ test('relations lift onto the visible boxes and share one line per pair', () => 
   const between = (a, b) =>
     v.edges.filter((e) => e.from.entity.qname === a && e.to.entity.qname === b);
   const render = between('shapes::render', 'shapes::Canvas');
-  assert.equal(render.length, 1, 'every relation between two boxes shares one line');
-  assert.equal(render[0].relations.length, 2);
-  assert.equal(render[0].weight, 2, 'whose weight is their total');
+  const kinds = new Set(render.flatMap((e) => e.relations.map((r) => r.kind)));
+  assert.equal(render.length, kinds.size, 'each kind between two boxes gets one line');
+  for (const e of render) {
+    assert.ok(e.relations.every((r) => r.kind === e.kind), 'which carries only its kind');
+    assert.equal(e.weight, e.relations.reduce((sum, r) => sum + r.weight, 0), 'and weighs their total');
+  }
   const ids = v.edges.map((e) => e.id);
   assert.equal(new Set(ids).size, ids.length, 'and every line has its own id');
 });
@@ -79,12 +82,15 @@ test('lines between boxes follow the boxes that are open', () => {
   );
 });
 
-test('a line with several kinds is coloured by the heaviest', () => {
+test('two kinds between the same boxes draw two lines', () => {
   const v = deriver.derive(g, Recipe.empty().withRule(new ExpandRule(m('shapes'), 1)));
-  const mixed = v.edges.find((e) => e.kinds.size > 1);
-  if (!mixed) return;
-  const heaviest = [...mixed.kinds].sort((a, b) => b[1] - a[1])[0][0];
-  assert.equal(mixed.kind, heaviest);
+  const pairs = new Map();
+  for (const e of v.edges) {
+    const key = `${e.from.id}>${e.to.id}`;
+    pairs.set(key, [...(pairs.get(key) ?? []), e.kind]);
+  }
+  assert.ok([...pairs.values()].some((kinds) => kinds.length > 1), 'the fixture has such a pair');
+  for (const kinds of pairs.values()) assert.equal(new Set(kinds).size, kinds.length);
 });
 
 test('an edge between a box and one inside it is not drawn', () => {

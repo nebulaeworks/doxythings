@@ -21,7 +21,7 @@ const open = Recipe.empty()
   .withRule(new ExpandRule(m('shapes::Canvas'), 1));
 const names = (v) => [...v.nodes.values()].map((n) => n.entity.qname).sort();
 const lines = (v, kind) =>
-  v.edges.filter((e) => e.kinds.has(kind)).map((e) => `${e.from.entity.name}>${e.to.entity.name}`);
+  v.edges.filter((e) => e.kind === kind).map((e) => `${e.from.entity.name}>${e.to.entity.name}`);
 
 test('a relation kind can be switched off for one entity and what is inside it', () => {
   const before = deriver.derive(g, open);

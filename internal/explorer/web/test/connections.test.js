@@ -19,10 +19,11 @@ const ofLink = (c) => c.links[0].paths.map(names).sort();
 test('one box: every line to or from it, and no others', () => {
   const c = finder.find(view, [id('shapes::Canvas')]);
   assert.equal(c.links[0].kind, 'neighbours');
-  const lines = c.links[0].paths.map((p) => p[0]);
-  assert.ok(lines.length >= 4);
-  assert.ok(lines.every((e) => e.from.entity.name === 'Canvas' || e.to.entity.name === 'Canvas'));
-  assert.equal(lines.length, view.edges.filter((e) => e.from.entity.name === 'Canvas' || e.to.entity.name === 'Canvas').length);
+  const hops = c.links[0].paths.map((p) => p[0]);
+  assert.ok(hops.length >= 4);
+  assert.ok(hops.every((h) => h.from.entity.name === 'Canvas' || h.to.entity.name === 'Canvas'));
+  const touching = view.edges.filter((e) => e.from.entity.name === 'Canvas' || e.to.entity.name === 'Canvas');
+  assert.equal(c.edgeIds.size, touching.length, 'every line of every kind lights up');
 });
 
 test('two boxes with lines between them: only those lines', () => {

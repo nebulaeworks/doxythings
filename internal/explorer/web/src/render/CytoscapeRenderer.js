@@ -1,10 +1,17 @@
+import { BoxPainter } from './BoxPainter.js';
 import { EdgeRoute } from './EdgeRoute.js';
+import { RelationStyle } from './RelationStyle.js';
 import { Renderer } from './Renderer.js';
 
 /**
  * Draws views with Cytoscape.js: nested boxes with orthogonal edges, pan and
  * zoom, and clicks reported to the handlers. Colours come from the page's CSS
  * variables, so the page's theme decides how it looks.
+ *
+ * Every box is drawn exactly where and as big as the layout says. Cytoscape's
+ * own nesting would size a box around its contents, so boxes are not nested
+ * in Cytoscape: a box is stacked above the box containing it instead, and
+ * its picture, painted from the notation's figure, is its background.
  */
 export class CytoscapeRenderer extends Renderer {
   /** How long a double click may take, in milliseconds. @type {number} */
@@ -34,6 +41,18 @@ export class CytoscapeRenderer extends Renderer {
   /** The last box clicked and when, to recognise a double click. @type {{id: ?string, time: number}} */
   #lastTap = { id: null, time: 0 };
 
+  /** Decides what each box looks like. @type {UmlNotation} */
+  #notation;
+
+  /** Paints the boxes' pictures. @type {BoxPainter} */
+  #painter = new BoxPainter();
+
+  /** The box containing each box drawn, by id; null at the top level. @type {Map<string, ?string>} */
+  #parents = new Map();
+
+  /** The view and layout drawn last, to repaint when the theme changes. @type {?{view: View, layout: Layout}} */
+  #last = null;
+
   /**
    * Create a renderer.
    *
@@ -41,11 +60,13 @@ export class CytoscapeRenderer extends Renderer {
    * @param {Element} container The element to draw in.
    * @param {Element} themeRoot The element whose CSS variables set the colours.
    * @param {RendererHandlers} handlers What to call when the user acts.
+   * @param {UmlNotation} notation Decides what each box looks like.
    * @param {number} [animationMs] How long changes take to animate, in
    * milliseconds; 0 turns animation off.
    */
-  constructor(cytoscape, container, themeRoot, handlers, animationMs = 300) {
+  constructor(cytoscape, container, themeRoot, handlers, notation, animationMs = 450) {
     super(handlers);
+    this.#notation = notation;
     this.#animationMs = animationMs;
     this.#themeRoot = themeRoot;
     this.#cy = cytoscape({
@@ -92,7 +113,13 @@ export class CytoscapeRenderer extends Renderer {
       const lines = cy.edges().filter((e) => edgeIds.has(e.id()));
       const ends = cy.nodes().filter((n) => nodeIds.has(n.id()));
       const selected = cy.elements(':selected');
-      const keep = lines.union(ends).union(selected).union(ends.union(selected).nodes().ancestors());
+      const holders = new Set();
+      for (const n of ends.union(selected).nodes())
+        for (let p = this.#parents.get(n.id()); p; p = this.#parents.get(p)) holders.add(p);
+      const keep = lines
+        .union(ends)
+        .union(selected)
+        .union(cy.nodes().filter((n) => holders.has(n.id())));
       cy.elements().not(keep).addClass('faded');
       lines.addClass('lit');
       ends.addClass('lit');
@@ -186,51 +213,39 @@ export class CytoscapeRenderer extends Renderer {
    */
   #style() {
     const c = (n) => this.#css(n);
-    const edge = (category) => ({
-      selector: `edge[category = "${category}"]`,
+    const line = (selector, style) => ({
+      selector,
       style: {
-        'line-color': c(`--edge-${category}`),
-        'target-arrow-color': c(`--edge-${category}`),
+        'line-color': c(style.colour),
+        'target-arrow-color': c(style.colour),
+        'source-arrow-color': c(style.colour),
+        'line-style': style.line,
+        'line-dash-pattern': style.line === 'dotted' ? [1.5, 3] : [6, 3],
+        'source-arrow-shape': style.source,
+        'source-arrow-fill': style.sourceFill,
+        'target-arrow-shape': style.target,
+        'target-arrow-fill': style.targetFill,
       },
     });
     return [
       {
         selector: 'node',
         style: {
-          shape: 'round-rectangle',
-          width: 'data(width)',
-          height: 'data(height)',
-          label: 'data(label)',
-          'font-size': 12,
-          'font-family': 'system-ui, sans-serif',
-          color: c('--ink'),
-          'text-valign': 'center',
-          'text-halign': 'center',
-          'background-color': c('--node-type'),
-          'border-width': 1,
-          'border-color': c('--border'),
+          shape: 'rectangle',
+          label: '',
+          'background-opacity': 0,
+          'background-image': 'data(image)',
+          'background-fit': 'none',
+          'background-width': '100%',
+          'background-height': '100%',
+          'background-clip': 'none',
+          'border-width': 0,
+          'border-color': c('--accent'),
+          'z-index-compare': 'manual',
+          'z-index': 'data(z)',
+          'overlay-opacity': 0,
         },
       },
-      { selector: 'node[kindClass = "scope"]', style: { 'background-color': c('--node-scope') } },
-      {
-        selector: 'node[kindClass = "callable"]',
-        style: { 'background-color': c('--node-callable') },
-      },
-      {
-        selector: 'node[kindClass = "variable"]',
-        style: { 'background-color': c('--node-variable') },
-      },
-      {
-        selector: ':parent',
-        style: {
-          padding: '14px',
-          'text-valign': 'top',
-          'text-margin-y': -2,
-          'background-opacity': 0.55,
-          'font-weight': 600,
-        },
-      },
-      { selector: 'node[hidden > 0]', style: { 'border-width': 3, 'border-style': 'double' } },
       {
         selector: 'edge',
         style: {
@@ -240,26 +255,77 @@ export class CytoscapeRenderer extends Renderer {
           'taxi-turn-min-distance': 8,
           width: 1.5,
           'overlay-padding': 5, // a wider target to click
-          'target-arrow-shape': 'triangle',
-          'arrow-scale': 0.9,
-          opacity: 0.85,
+          'arrow-scale': 1.1,
+          opacity: 0.9,
+          'z-index-compare': 'manual',
+          'z-index': 10000,
         },
       },
-      edge('structure'),
-      edge('behaviour'),
-      edge('ownership'),
-      edge('data'),
+      ...['structure', 'behaviour', 'ownership', 'data', 'other'].map((category) =>
+        line(`edge[category = "${category}"]`, RelationStyle.of('', category)),
+      ),
+      ...RelationStyle.kinds.map((kind) => line(`edge[kind = "${kind}"]`, RelationStyle.of(kind, ''))),
+      { selector: 'edge[certainty != "exact"]', style: { opacity: 0.4 } },
       { selector: 'edge:selected', style: { width: 3 } },
-      { selector: 'edge[certainty != "exact"]', style: { 'line-style': 'dashed' } },
-      { selector: 'node.lit', style: { 'border-color': c('--accent'), 'border-width': 2 } },
+      {
+        selector: 'node.lit',
+        style: {
+          'underlay-color': c('--accent'),
+          'underlay-opacity': 0.16,
+          'underlay-padding': 1,
+          'underlay-shape': 'rectangle',
+        },
+      },
       {
         selector: 'edge.lit',
-        style: { width: 3, opacity: 1, 'z-index': 20, 'z-index-compare': 'manual' },
+        style: { width: 3, opacity: 1, 'z-index': 10001 },
       },
       { selector: 'node.faded', style: { opacity: 0.75 } },
       { selector: 'edge.faded', style: { opacity: 0.55 } },
-      { selector: ':selected', style: { 'border-color': c('--accent'), 'border-width': 3 } },
+      {
+        selector: 'node:selected',
+        style: {
+          'border-width': 2,
+          'underlay-color': c('--accent'),
+          'underlay-opacity': 0.25,
+          'underlay-padding': 4,
+          'underlay-shape': 'round-rectangle',
+        },
+      },
     ];
+  }
+
+  /**
+   * The colours boxes are painted in, from the page's theme.
+   *
+   * @return {Palette} The colours.
+   */
+  #palette() {
+    const c = (n) => this.#css(n);
+    return {
+      ink: c('--ink'),
+      muted: c('--muted'),
+      border: c('--box-border') || c('--border'),
+      fills: {
+        scope: c('--node-scope'),
+        type: c('--node-type'),
+        callable: c('--node-callable'),
+        variable: c('--node-variable'),
+        other: c('--node-type'),
+      },
+    };
+  }
+
+  /**
+   * The picture of a box.
+   *
+   * @param {ViewNode} node The box.
+   * @param {{width: number, height: number}} box Its size.
+   * @param {Palette} palette The colours.
+   * @return {string} A data URL of the picture.
+   */
+  #picture(node, box, palette) {
+    return this.#painter.paint(this.#notation.figure(node, box.width, box.height), box.width, box.height, palette);
   }
 
   /**
@@ -273,7 +339,11 @@ export class CytoscapeRenderer extends Renderer {
   render(view, layout, selection, fit) {
     const cy = this.#cy;
     const before = new Map();
-    cy.nodes().forEach((n) => before.set(n.id(), { ...n.position() }));
+    cy.nodes().forEach((n) => before.set(n.id(), { ...n.position(), width: n.width(), height: n.height() }));
+    this.#last = { view, layout };
+    this.#parents = new Map([...view.nodes.values()].map((n) => [n.id, n.parent?.id ?? null]));
+    const palette = this.#palette();
+    const depth = (n) => (n.parent === null ? 0 : 1 + depth(n.parent));
     const viewport = { zoom: cy.zoom(), pan: { ...cy.pan() } };
     cy.stop();
     cy.batch(() => {
@@ -286,12 +356,12 @@ export class CytoscapeRenderer extends Renderer {
           data: {
             id: node.id,
             label: node.label,
-            width: b.width,
-            height: b.height,
             hidden: node.hidden,
             kindClass: node.kindClass,
-            parent: node.parent?.id,
+            z: depth(node),
+            image: this.#picture(node, b, palette),
           },
+          style: { width: b.width, height: b.height },
           position: { x: b.x + b.width / 2, y: b.y + b.height / 2 },
         });
       }
@@ -364,7 +434,8 @@ export class CytoscapeRenderer extends Renderer {
    * have settled.
    *
    * @param {Layout} layout The layout that was just drawn.
-   * @param {Map<string, {x: number, y: number}>} before Where each box was.
+   * @param {Map<string, {x: number, y: number, width: number, height: number}>}
+   * before Where each box was, and its size.
    * @param {{zoom: number, pan: {x: number, y: number}}} viewport The viewport
    * before the change.
    * @param {?{zoom: number, pan: {x: number, y: number}}} target The viewport
@@ -379,11 +450,17 @@ export class CytoscapeRenderer extends Renderer {
       cy.animate({ zoom: target.zoom, pan: target.pan }, options);
     }
     cy.nodes().forEach((n) => {
-      if (before.has(n.id())) {
-        if (n.isParent()) return; // a box follows what is inside it
+      const was = before.get(n.id());
+      if (was) {
         const to = { ...n.position() };
-        n.position(before.get(n.id()));
-        n.animate({ position: to }, options);
+        const size = { width: n.width(), height: n.height() };
+        n.position({ x: was.x, y: was.y });
+        if (was.width !== size.width || was.height !== size.height) {
+          n.style({ width: was.width, height: was.height });
+          n.animate({ position: to, style: size }, options);
+        } else {
+          n.animate({ position: to }, options);
+        }
       } else {
         n.style('opacity', 0);
         n.animate({ style: { opacity: 1 } }, { ...options, complete: () => n.removeStyle('opacity') });
@@ -392,9 +469,10 @@ export class CytoscapeRenderer extends Renderer {
     if (layout.routes.size > 0) {
       cy.edges().forEach((e) => {
         if (!layout.routes.has(e.id())) return;
+        const opacity = e.numericStyle('opacity');
         e.style('opacity', 0);
         e.delay(ms).animate(
-          { style: { opacity: 0.85 } },
+          { style: { opacity } },
           { duration: ms / 2, complete: () => e.removeStyle('opacity') },
         );
       });
@@ -469,5 +547,15 @@ export class CytoscapeRenderer extends Renderer {
    */
   restyle() {
     this.#cy.style(this.#style());
+    if (this.#last === null) return;
+    const palette = this.#palette();
+    const { view, layout } = this.#last;
+    this.#cy.batch(() => {
+      for (const node of view.nodes.values()) {
+        const b = layout.boxes.get(node.id);
+        const el = this.#cy.getElementById(node.id);
+        if (b && el.nonempty()) el.data('image', this.#picture(node, b, palette));
+      }
+    });
   }
 }

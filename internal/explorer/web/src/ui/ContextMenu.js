@@ -162,7 +162,8 @@ export class ContextMenu extends Component {
    * hold `checked`, `indent` and `keepOpen`.
    * @return {HTMLButtonElement} The button.
    */
-  #button([label, action, disabled, why, options = {}]) {
+  #button(item) {
+    const [label, action, disabled, why, options = {}] = item;
     const checkable = options.checked !== undefined;
     return Dom.el('button', {
       text: checkable ? `${options.checked ? '✓' : '\u2003'} ${label}` : label,

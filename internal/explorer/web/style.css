@@ -3,6 +3,10 @@
   --accent: #1d6fdc; --hover: #eef3fb; --warn: #b54708;
   --node-scope: #dce8fb; --node-type: #f4f7fd; --node-callable: #f6ecd9; --node-variable: #e6f3e9;
   --edge-structure: #7a8394; --edge-behaviour: #1d6fdc; --edge-ownership: #8a4fd6; --edge-data: #d9822b;
+  --edge-other: #7a8394; --box-border: #8d97a8;
+  --rel-inherits: #344054; --rel-instantiates: #344054; --rel-uses-type: #8d97a8; --rel-includes: #0e9384;
+  --rel-calls: #1d6fdc; --rel-throws: #d92d20; --rel-reads: #e08a00; --rel-writes: #b54708;
+  --rel-owns: #6927da; --rel-borrows: #9e77ed; --rel-creates: #079455; --rel-transfers: #c11574;
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
@@ -10,6 +14,10 @@
     --accent: #5ea0ff; --hover: #232c3a; --warn: #fdb022;
     --node-scope: #26364f; --node-type: #202938; --node-callable: #3a3226; --node-variable: #243a2c;
     --edge-structure: #98a2b3; --edge-behaviour: #5ea0ff; --edge-ownership: #b58cf0; --edge-data: #f0a35c;
+    --edge-other: #98a2b3; --box-border: #5d6879;
+    --rel-inherits: #d0d5dd; --rel-instantiates: #d0d5dd; --rel-uses-type: #7d889b; --rel-includes: #2ed3b7;
+    --rel-calls: #5ea0ff; --rel-throws: #f97066; --rel-reads: #fdb022; --rel-writes: #f79009;
+    --rel-owns: #b692f6; --rel-borrows: #d6bbfb; --rel-creates: #47cd89; --rel-transfers: #f670c7;
   }
 }
 * { box-sizing: border-box; }
@@ -96,9 +104,10 @@ dialog::backdrop { background: rgba(0, 0, 0, .45); }
 .swatch.box.hidden { background: var(--node-type); border: 3px double var(--accent); }
 .swatch.count { font-size: 12px; font-weight: 600; }
 .swatch.line { height: 0; border-top: 2px solid var(--muted); }
-.swatch.line.structure { border-color: var(--edge-structure); } .swatch.line.behaviour { border-color: var(--edge-behaviour); }
-.swatch.line.ownership { border-color: var(--edge-ownership); } .swatch.line.data { border-color: var(--edge-data); }
-.swatch.line.dashed { border-top-style: dashed; }
+.swatch.line.faint { opacity: .4; }
+.legend .swatch.rel, .swatch.rel { width: 40px; height: 12px; display: inline-flex; }
+.legend .swatch.uml { width: 40px; height: 28px; }
+.check .swatch.rel { margin-left: 2px; }
 
 /* a short message that goes away by itself */
 .toast { position: fixed; z-index: 40; bottom: 40px; left: 50%; transform: translateX(-50%); max-width: min(560px, 90vw); padding: 8px 14px; background: var(--panel); color: var(--ink); border: 1px solid var(--warn); border-radius: 8px; box-shadow: 0 4px 16px rgba(0, 0, 0, .25); }

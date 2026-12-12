@@ -112,7 +112,8 @@ export class EntityPanel extends Component {
       shared: 'both connect to the same boxes, though not one to the other',
       none: `not connected within ${ConnectionFinder.MAX_HOPS} lines`,
     };
-    const hop = (e) => `${e.from.entity.name} → ${e.to.entity.name}`;
+    const label = (kind) => this.store.graph.relationKinds[kind]?.label ?? kind;
+    const hop = (h) => `${h.from.entity.name} → ${h.to.entity.name} (${h.kinds.map(label).join(', ')})`;
     return Dom.el(
       'div',
       { class: 'connections' },
@@ -172,10 +173,7 @@ export class EntityPanel extends Component {
         },
       });
     const label = (kind) => graph.relationKinds[kind]?.label ?? kind;
-    const summary = [...edge.kinds]
-      .sort((a, b) => b[1] - a[1])
-      .map(([kind, weight]) => `${label(kind)} ×${weight}`)
-      .join(', ');
+    const summary = `${label(edge.kind)} ×${edge.weight}`;
     const lifted = edge.relations.some((r) => r.from !== edge.from.id || r.to !== edge.to.id);
     const shown = edge.relations.slice(0, EntityPanel.MAX_RELATIONS);
     return Dom.el(

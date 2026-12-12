@@ -3,12 +3,12 @@ import { Layout } from './Layout.js';
 
 /**
  * Lays views out with ELK's layered algorithm, which arranges nested boxes
- * left to right and works to keep edge crossings low.
+ * left to right and works to keep edge crossings low. The notation gives the
+ * size of each box; a box that lays out its own contents, such as an open
+ * class with its members as rows, is one box to ELK, and lines to a row meet
+ * it at a port on the box's side, level with the row.
  */
 export class ElkLayoutEngine extends LayoutEngine {
-  /** The height of a box with nothing inside it. @type {number} */
-  static LEAF_HEIGHT = 30;
-
   /**
    * The most edges ELK routes itself. Every routed edge gets its own lane, so
    * past this the gaps between boxes grow faster than the view stays readable.
@@ -22,33 +22,59 @@ export class ElkLayoutEngine extends LayoutEngine {
   /** The ELK algorithm: layered, stress, force or mrtree. @type {string} */
   #algorithm;
 
-  /** Measures the width of a text in pixels. @type {function(string): number} */
-  #measure;
+  /** Decides the size of each box. @type {UmlNotation} */
+  #notation;
 
   /**
    * Create an engine.
    *
    * @param {object} elk An ELK instance from the elkjs library.
-   * @param {function(string): number} measure Returns the width in pixels of
-   * a label.
+   * @param {UmlNotation} notation Decides the size of each box.
    * @param {string} [algorithm] The ELK algorithm: "layered" (the default),
    * "stress", "force" or "mrtree".
    */
-  constructor(elk, measure, algorithm = 'layered') {
+  constructor(elk, notation, algorithm = 'layered') {
     super();
     this.#algorithm = algorithm;
     this.#elk = elk;
-    this.#measure = measure;
+    this.#notation = notation;
   }
 
   /**
-   * Describe the edges for ELK. Each edge is already one per pair of boxes.
+   * Describe the edges for ELK. An end at a row of a box that lays out its
+   * own contents becomes that box's port beside the row when ports are in
+   * use, and the box itself otherwise. Lines between two rows of the same box
+   * are left to the renderer.
    *
    * @param {View} view The view.
-   * @return {object[]} One ELK edge per view edge.
+   * @param {boolean} ports Whether rows have ports.
+   * @return {object[]} One ELK edge per view edge that ELK can place.
    */
-  #edges(view) {
-    return view.edges.map((e) => ({ id: e.id, sources: [e.from.id], targets: [e.to.id] }));
+  #edges(view, ports) {
+    const end = (node, side) => {
+      const owner = node.parent !== null && this.#notation.ownsLayout(node.parent) ? node.parent : null;
+      if (owner === null) return { id: node.id, box: node.id };
+      return { id: ports ? ElkLayoutEngine.#port(node.id, side) : owner.id, box: owner.id };
+    };
+    const out = [];
+    for (const e of view.edges) {
+      const a = end(e.from, 'east');
+      const b = end(e.to, 'west');
+      if (a.box === b.box) continue;
+      out.push({ id: e.id, sources: [a.id], targets: [b.id] });
+    }
+    return out;
+  }
+
+  /**
+   * The id of a row's port.
+   *
+   * @param {string} id The row's id.
+   * @param {string} side "east" or "west".
+   * @return {string} The port's id.
+   */
+  static #port(id, side) {
+    return `${id}\u0000${side}`;
   }
 
   /**
@@ -80,8 +106,8 @@ export class ElkLayoutEngine extends LayoutEngine {
         'elk.spacing.nodeNode': '40',
         'elk.direction': 'RIGHT',
       },
-      children: view.roots.map((n) => this.#toElk(n)),
-      edges: this.#edges(view),
+      children: view.roots.map((n) => this.#toElk(n, layered)),
+      edges: this.#edges(view, layered),
     };
     const start = performance.now();
     const result = await this.#elk.layout(graph);
@@ -95,6 +121,10 @@ export class ElkLayoutEngine extends LayoutEngine {
       }
     };
     place(result, 0, 0);
+    for (const node of view.nodes.values()) {
+      if (!this.#notation.ownsLayout(node) || !boxes.has(node.id)) continue;
+      for (const [id, box] of this.#notation.placeInside(node, boxes.get(node.id))) boxes.set(id, box);
+    }
     const routes = new Map();
     // Without orthogonal routing ELK's routes are rough diagonals; the renderer
     // draws those edges itself.
@@ -116,15 +146,20 @@ export class ElkLayoutEngine extends LayoutEngine {
    * Describe a box and the boxes inside it for ELK.
    *
    * @param {ViewNode} node The box.
+   * @param {boolean} ports Whether rows get ports.
    * @return {object} The ELK node.
    */
-  #toElk(node) {
-    if (node.children.length > 0) {
+  #toElk(node, ports) {
+    const notation = this.#notation;
+    if (node.children.length > 0 && !notation.ownsLayout(node)) {
+      const p = notation.padding(node);
       return {
         id: node.id,
-        children: node.children.map((c) => this.#toElk(c)),
+        children: node.children.map((c) => this.#toElk(c, ports)),
         layoutOptions: {
-          'elk.padding': '[top=26,left=12,bottom=12,right=12]',
+          'elk.padding': `[top=${p.top},left=${p.left},bottom=${p.bottom},right=${p.right}]`,
+          'elk.nodeSize.constraints': 'MINIMUM_SIZE',
+          'elk.nodeSize.minimum': `(${notation.minWidth(node)}, ${p.top + p.bottom})`,
           // ELK does not pass its algorithm down, so each box names it.
           ...(this.#algorithm === 'layered'
             ? {}
@@ -136,10 +171,15 @@ export class ElkLayoutEngine extends LayoutEngine {
         },
       };
     }
-    return {
-      id: node.id,
-      width: Math.max(84, this.#measure(node.label) + 28),
-      height: ElkLayoutEngine.LEAF_HEIGHT,
-    };
+    const { width, height } = notation.size(node);
+    const leaf = { id: node.id, width, height };
+    if (ports && notation.ownsLayout(node)) {
+      leaf.layoutOptions = { 'elk.portConstraints': 'FIXED_POS' };
+      leaf.ports = notation.anchors(node).flatMap((a) => [
+        { id: ElkLayoutEngine.#port(a.id, 'west'), x: 0, y: a.y, width: 0, height: 0, layoutOptions: { 'elk.port.side': 'WEST' } },
+        { id: ElkLayoutEngine.#port(a.id, 'east'), x: width, y: a.y, width: 0, height: 0, layoutOptions: { 'elk.port.side': 'EAST' } },
+      ]);
+    }
+    return leaf;
   }
 }

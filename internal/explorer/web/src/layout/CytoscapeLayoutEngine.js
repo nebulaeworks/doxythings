@@ -5,16 +5,15 @@ import { Layout } from './Layout.js';
  * Lays views out with one of Cytoscape's own layouts, such as fcose, which
  * takes nested boxes into account. The layout runs on a copy of the view in a
  * Cytoscape instance that is never drawn, and only the positions are kept.
+ * The notation gives each box's size; a box that lays out its own contents
+ * is a single box to the layout, and its rows are placed afterwards.
  */
 export class CytoscapeLayoutEngine extends LayoutEngine {
-  /** The height of a box with nothing inside it. @type {number} */
-  static LEAF_HEIGHT = 30;
-
   /** The cytoscape function. @type {Function} */
   #cytoscape;
 
-  /** Measures the width of a text in pixels. @type {function(string): number} */
-  #measure;
+  /** Decides the size of each box. @type {UmlNotation} */
+  #notation;
 
   /** The Cytoscape layout to run, such as "fcose" or "cose". @type {string} */
   #name;
@@ -26,15 +25,14 @@ export class CytoscapeLayoutEngine extends LayoutEngine {
    * Create an engine.
    *
    * @param {Function} cytoscape The cytoscape function from the library.
-   * @param {function(string): number} measure Returns the width in pixels of
-   * a label.
+   * @param {UmlNotation} notation Decides the size of each box.
    * @param {string} name The Cytoscape layout to run.
    * @param {object} [options] Options for that layout.
    */
-  constructor(cytoscape, measure, name, options = {}) {
+  constructor(cytoscape, notation, name, options = {}) {
     super();
     this.#cytoscape = cytoscape;
-    this.#measure = measure;
+    this.#notation = notation;
     this.#name = name;
     this.#options = options;
   }
@@ -48,19 +46,25 @@ export class CytoscapeLayoutEngine extends LayoutEngine {
   async layout(view) {
     const start = performance.now();
     const elements = [];
-    const sizes = new Map();
+    const notation = this.#notation;
+    const owners = [];
     const add = (node) => {
-      const width = Math.max(84, this.#measure(node.label) + 28);
-      sizes.set(node.id, { width, height: CytoscapeLayoutEngine.LEAF_HEIGHT });
-      elements.push({
-        group: 'nodes',
-        data: { id: node.id, parent: node.parent?.id, w: width },
-      });
-      node.children.forEach(add);
+      const own = notation.ownsLayout(node);
+      const leaf = own || node.children.length === 0;
+      const { width, height } = leaf ? notation.size(node) : { width: 1, height: 1 };
+      elements.push({ group: 'nodes', data: { id: node.id, parent: node.parent?.id, w: width, h: height } });
+      if (own) owners.push(node);
+      else node.children.forEach(add);
     };
     view.roots.forEach(add);
-    for (const e of view.edges)
-      elements.push({ group: 'edges', data: { id: e.id, source: e.from.id, target: e.to.id } });
+    const stand = (node) => (node.parent !== null && notation.ownsLayout(node.parent) ? node.parent : node);
+    const pairs = new Set();
+    for (const e of view.edges) {
+      const [a, b] = [stand(e.from).id, stand(e.to).id];
+      if (a === b || pairs.has(`${a}\u0000${b}`)) continue;
+      pairs.add(`${a}\u0000${b}`);
+      elements.push({ group: 'edges', data: { id: e.id, source: a, target: b } });
+    }
     const cy = this.#cytoscape({
       headless: true,
       styleEnabled: true,
@@ -68,7 +72,7 @@ export class CytoscapeLayoutEngine extends LayoutEngine {
       style: [
         {
           selector: 'node',
-          style: { width: 'data(w)', height: CytoscapeLayoutEngine.LEAF_HEIGHT },
+          style: { width: 'data(w)', height: 'data(h)' },
         },
         { selector: ':parent', style: { padding: 14 } },
       ],
@@ -91,10 +95,18 @@ export class CytoscapeLayoutEngine extends LayoutEngine {
       const boxes = new Map();
       cy.nodes().forEach((n) => {
         const b = n.boundingBox({ includeLabels: false, includeOverlays: false });
-        // Leave room above a box for its name, as the other engines do.
-        const top = n.isParent() ? 26 - 14 : 0;
-        boxes.set(n.id(), { x: b.x1, y: b.y1 - top, width: b.w, height: b.h + top });
+        if (!n.isParent()) {
+          boxes.set(n.id(), { x: b.x1, y: b.y1, width: b.w, height: b.h });
+          return;
+        }
+        // Leave room above a box for its name; Cytoscape pads every side alike.
+        const node = view.node(n.id());
+        const top = notation.padding(node).top - 14;
+        const width = Math.max(b.w, notation.minWidth(node));
+        boxes.set(n.id(), { x: b.x1, y: b.y1 - top, width, height: b.h + top });
       });
+      for (const node of owners)
+        for (const [id, box] of notation.placeInside(node, boxes.get(node.id))) boxes.set(id, box);
       return new Layout(boxes, performance.now() - start, new Map(), 'curved');
     } finally {
       cy.destroy();

@@ -13,7 +13,9 @@ export class Connections {
    * joined only if the direction of the lines is ignored, for example because
    * both use the same thing; "none" is a pair with no connection found.
    *
-   * @typedef {{kind: string, from: ?ViewNode, to: ?ViewNode, paths: ViewEdge[][]}} Link
+   * Each path is a chain of hops; a hop holds every line between two boxes.
+   *
+   * @typedef {{kind: string, from: ?ViewNode, to: ?ViewNode, paths: Hop[][]}} Link
    */
 
   /** One entry per selected box, or per pair of selected boxes. @type {Link[]} */
@@ -49,7 +51,7 @@ export class Connections {
    * @return {Set<string>} Every line on any chain found.
    */
   get edgeIds() {
-    return new Set(this.links.flatMap((l) => l.paths.flat().map((e) => e.id)));
+    return new Set(this.links.flatMap((l) => l.paths.flat().flatMap((h) => h.edges.map((e) => e.id))));
   }
 
   /**
@@ -62,9 +64,9 @@ export class Connections {
     const ids = new Set();
     for (const l of this.links)
       for (const path of l.paths)
-        for (const e of path) {
-          ids.add(e.from.id);
-          ids.add(e.to.id);
+        for (const h of path) {
+          ids.add(h.from.id);
+          ids.add(h.to.id);
         }
     return ids;
   }

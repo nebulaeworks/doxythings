@@ -1,5 +1,6 @@
 import { Component } from './Component.js';
 import { Dom } from './Dom.js';
+import { RelationSwatch } from './RelationSwatch.js';
 import { RemoveRuleCommand } from '../state/RemoveRuleCommand.js';
 import { SettingsCommand } from '../state/SettingsCommand.js';
 import { ReplaceRecipeCommand } from '../state/ReplaceRecipeCommand.js';
@@ -150,7 +151,7 @@ export class RecipePanel extends Component {
     }
     const toggle = (list, value, on) =>
       on ? [...new Set([...list, value])] : list.filter((x) => x !== value);
-    const box = (label, checked, onChange) =>
+    const box = (label, checked, onChange, swatch = null) =>
       Dom.el(
         'label',
         { class: 'check' },
@@ -160,6 +161,7 @@ export class RecipePanel extends Component {
           on: { change: (e) => onChange(e.target.checked) },
         }),
         label,
+        swatch,
       );
     return Dom.el(
       'div',
@@ -173,10 +175,14 @@ export class RecipePanel extends Component {
           ...kinds
             .sort()
             .map((k) =>
-              box(graph.relationKinds[k]?.label ?? k, settings.relations.includes(k), (on) =>
-                this.bus.execute(
-                  new SettingsCommand({ relations: toggle(settings.relations, k, on) }),
-                ),
+              box(
+                graph.relationKinds[k]?.label ?? k,
+                settings.relations.includes(k),
+                (on) =>
+                  this.bus.execute(
+                    new SettingsCommand({ relations: toggle(settings.relations, k, on) }),
+                  ),
+                RelationSwatch.of(graph, k),
               ),
             ),
         ),
