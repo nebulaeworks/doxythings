@@ -3,10 +3,14 @@ import { Matcher } from '../recipe/Matcher.js';
 import { ExpandRule } from '../recipe/ExpandRule.js';
 import { FocusRule } from '../recipe/FocusRule.js';
 import { Recipe } from '../recipe/Recipe.js';
+import { CollapseRule } from '../recipe/CollapseRule.js';
+import { ViewDeriver } from '../derive/ViewDeriver.js';
 
 /**
  * Makes an entity visible: expands the boxes around it that are not already
- * shown, and drops focus rules that would hide it.
+ * shown. Within a focus, it first tries reopening boxes that were collapsed
+ * around the entity, which keeps the focus; only when the entity is outside
+ * the focus are the focus rules dropped.
  */
 export class RevealCommand extends RecipeCommand {
   /** The entity to reveal. @type {string} */
@@ -39,6 +43,14 @@ export class RevealCommand extends RecipeCommand {
     if (entity === null || this.#view.node(this.#id) !== null) return recipe;
     let next = recipe;
     if (this.#view.focused) {
+      const around = new Set(graph.ancestorsOf(entity));
+      const reopened = new Recipe(
+        recipe.rules.filter(
+          (r) => !(r instanceof CollapseRule && r.match.select(graph).some((a) => around.has(a))),
+        ),
+        recipe.settings,
+      );
+      if (new ViewDeriver().derive(graph, reopened).node(this.#id) !== null) return reopened;
       next = new Recipe(
         recipe.rules.filter((r) => !(r instanceof FocusRule)),
         recipe.settings,

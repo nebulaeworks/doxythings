@@ -2,6 +2,7 @@ import { Matcher } from './Matcher.js';
 import { ExcludeRule } from './ExcludeRule.js';
 import { CollapseRule } from './CollapseRule.js';
 import { ExpandRule } from './ExpandRule.js';
+import { OutlineRule } from './OutlineRule.js';
 import { FocusRule } from './FocusRule.js';
 import { RelationsRule } from './RelationsRule.js';
 import { AccessRule } from './AccessRule.js';
@@ -25,6 +26,8 @@ export class RuleFactory {
         return new ExcludeRule(match);
       case 'collapse':
         return new CollapseRule(match);
+      case 'outline':
+        return new OutlineRule(match);
       case 'expand':
         return new ExpandRule(match, data.depth ?? 1);
       case 'focus':

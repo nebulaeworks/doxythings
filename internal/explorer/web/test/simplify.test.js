@@ -6,6 +6,8 @@ import { Recipe } from '../src/recipe/Recipe.js';
 import { ExpandRule } from '../src/recipe/ExpandRule.js';
 import { CollapseRule } from '../src/recipe/CollapseRule.js';
 import { ExcludeRule } from '../src/recipe/ExcludeRule.js';
+import { FocusRule } from '../src/recipe/FocusRule.js';
+import { RelationsRule } from '../src/recipe/RelationsRule.js';
 import { Store } from '../src/state/Store.js';
 import { CommandBus } from '../src/state/CommandBus.js';
 import { AddRuleCommand } from '../src/state/AddRuleCommand.js';
@@ -38,7 +40,7 @@ test('a collapse that still changes the view is kept', () => {
   assert.deepEqual(ops(store), ['expand shapes', 'collapse shapes::Canvas'], 'the deep expand opened Canvas');
   bus.execute(new AddRuleCommand(expand('shapes')));
   bus.execute(new AddRuleCommand(collapse('shapes')));
-  assert.deepEqual(ops(store), ['collapse shapes::Canvas'], 'shapes shows nothing by default, so its rules go');
+  assert.deepEqual(ops(store), [], 'once shapes is closed, nothing inside it matters, and closed is its default');
 });
 
 test('expanding again after a collapse works, and leaves one rule', () => {
@@ -59,11 +61,11 @@ test('a deeper expand replaces a shallower one of the same entity', () => {
   assert.equal(store.recipe.rules[0].depth, 2);
 });
 
-test('rules for other entities, and other kinds of rule, are left alone', () => {
+test('collapsing what is closed changes nothing; what is excluded keeps its rules for later', () => {
   const { store, bus } = session([expand('shapes'), expand('shapes::Circle')]);
   bus.execute(new AddRuleCommand(new ExcludeRule(m('shapes::Circle'))));
   bus.execute(new AddRuleCommand(collapse('shapes::Canvas')));
-  assert.deepEqual(ops(store), ['expand shapes', 'expand shapes::Circle', 'exclude shapes::Circle', 'collapse shapes::Canvas']);
+  assert.deepEqual(ops(store), ['expand shapes', 'expand shapes::Circle', 'exclude shapes::Circle'], 'including Circle again shows it open');
 });
 
 test('removing a rule or replacing the recipe keeps exactly what was asked for', () => {
@@ -72,4 +74,28 @@ test('removing a rule or replacing the recipe keeps exactly what was asked for',
   assert.equal(store.recipe.rules.length, 3);
   bus.execute(new ReplaceRecipeCommand(new Recipe([expand('shapes'), collapse('shapes')])));
   assert.equal(store.recipe.rules.length, 2);
+});
+
+test('rules that a focus makes irrelevant are dropped, whatever their order', () => {
+  const { store, bus } = session([expand('shapes'), expand('shapes::Canvas'), expand('shapes::Circle')]);
+  bus.execute(new AddRuleCommand(new FocusRule(m('shapes::Canvas::total'), null, 'both', 1)));
+  assert.deepEqual(ops(store), ['focus shapes::Canvas::total'], 'inside a focus every box shows what it needs to');
+  bus.undo();
+  assert.equal(store.recipe.rules.length, 3, 'and undo brings them back');
+});
+
+test('of two rules doing the same job the later stays', () => {
+  const { store, bus } = session([expand('shapes', 2)]);
+  bus.execute(new AddRuleCommand(expand('shapes::Canvas')));
+  const kept = ops(store);
+  assert.ok(kept.includes('expand shapes'), `the deep expand still opens Circle and the rest: ${kept}`);
+  assert.ok(!kept.includes('expand shapes::Canvas'), 'the new expand adds nothing, so it goes');
+});
+
+test('an exclude of something already hidden goes; overrides stay even when idle', () => {
+  const { store, bus } = session([expand('shapes')]);
+  bus.execute(new AddRuleCommand(new ExcludeRule(m('shapes::nothing::here'))));
+  assert.deepEqual(ops(store), ['expand shapes'], 'an exclude that matches nothing changes nothing');
+  bus.execute(new AddRuleCommand(new RelationsRule(m('shapes::Canvas'), [], ['throws'])));
+  assert.ok(ops(store).includes('relations shapes::Canvas'), 'a per-entity override is a setting and stays');
 });

@@ -190,12 +190,13 @@ export class TreeView extends Component {
           attrs: {
             tabindex: '-1',
             'aria-label': text,
-            title: `${text}. Click to edit in the Selected panel.`,
+            title: `${text}. Click to change it.`,
           },
           on: {
             click: (e) => {
               e.stopPropagation();
-              this.bus.execute(new SelectCommand(entity.id));
+              const at = e.currentTarget.getBoundingClientRect();
+              this.#menu.open(entity.id, at.right, at.top, what);
             },
           },
         },

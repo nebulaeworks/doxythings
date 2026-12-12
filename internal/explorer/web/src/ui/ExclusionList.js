@@ -42,7 +42,7 @@ export class ExclusionList extends Component {
         this.root,
         Dom.el('p', {
           class: 'muted',
-          text: 'Nothing is excluded. Use Exclude on a box, in the menu or the Selected panel, to hide it and what is inside it.',
+          text: 'Nothing is excluded. Right-click a box and choose Exclude, or click its eye in the entity list, to hide it and what is inside it.',
         }),
       );
       return;

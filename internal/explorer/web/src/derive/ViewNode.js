@@ -18,6 +18,13 @@ export class ViewNode {
   hidden = 0;
 
   /**
+   * Whether something directly inside it is not drawn only because the box
+   * does not show it, as in a namespace that shows only the namespaces in it.
+   * @type {boolean}
+   */
+  closedInside = false;
+
+  /**
    * Create a box.
    *
    * @param {Entity} entity The entity it shows.

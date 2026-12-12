@@ -48,6 +48,20 @@ export class Lifter {
   }
 
   /**
+   * Whether a relation's end counts under a focus: it is in the focus, or it
+   * is drawn as a box of its own, as the members of a class opened inside the
+   * focus are. Anything else inside a drawn box is outside the focus, and its
+   * relations are left out rather than lifted onto the box. Without a focus,
+   * every end counts.
+   *
+   * @param {Entity} entity The end.
+   * @return {boolean} True when relations to and from it are drawn.
+   */
+  #counts(entity) {
+    return this.#context.isKept(entity) || this.#nodes.has(entity.id);
+  }
+
+  /**
    * Build the edges.
    *
    * @param {RecipeSettings} settings Which relation kinds and certainty
@@ -61,7 +75,7 @@ export class Lifter {
       if (!this.#context.relationEnabled(r) || !certainty.has(r.certainty)) continue;
       const a = this.#graph.entity(r.from);
       const b = this.#graph.entity(r.to);
-      if (!this.#context.isKept(a) || !this.#context.isKept(b)) continue;
+      if (!this.#counts(a) || !this.#counts(b)) continue;
       const from = this.lift(a);
       const to = this.lift(b);
       if (from === null || to === null || from === to || from.contains(to) || to.contains(from))

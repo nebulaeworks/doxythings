@@ -56,6 +56,16 @@ const nodePoint = (label) => evaluate(`(() => { const cy = document.querySelecto
 const treeRow = (name) => evaluate(`(() => { const row = [...document.querySelectorAll('#tree .row')].find(r => r.querySelector('.name').textContent === ${JSON.stringify(name)}); row.scrollIntoView({ block: 'nearest' }); const b = row.getBoundingClientRect(); return { x: b.left + 60, y: b.top + b.height / 2 }; })()`);
 const rules = () => evaluate("[...document.querySelectorAll('#recipe ol.rules li span:first-child')].map(s => s.textContent)");
 const button = (scope, text) => evaluate(`[...document.querySelectorAll(${JSON.stringify(scope + ' button')})].find(b => b.textContent === ${JSON.stringify(text)}).click()`);
+const openMenu = async (name) => {
+  const r = await treeRow(name);
+  await mouse('mouseMoved', r.x, r.y);
+  await mouse('mousePressed', r.x, r.y, { button: 'right', clickCount: 1 });
+  await mouse('mouseReleased', r.x, r.y, { button: 'right', clickCount: 1 });
+  await sleep(150);
+};
+const menuItems = () => evaluate("[...document.querySelectorAll('#menu button')].map((b) => ({ text: b.textContent.trim(), disabled: b.disabled }))");
+const menuClick = (start) => evaluate(`[...document.querySelectorAll('#menu button')].find((b) => b.textContent.trim().startsWith(${JSON.stringify(start)})).click()`);
+const escape = async () => { await send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 }); await send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 }); await sleep(100); };
 const menu = async (name, item) => {
   const r = await treeRow(name);
   await mouse('mouseMoved', r.x, r.y);
@@ -88,7 +98,7 @@ try {
   await mouse('mouseReleased', canvasRow.x, canvasRow.y, { button: 'right', clickCount: 1 });
   await sleep(150);
   const items = await evaluate("[...document.querySelectorAll('#menu button')].map(b => b.textContent)");
-  assert.ok(['Select', 'Expand', 'Collapse', 'Exclude', 'Focus: neighbours'].every((i) => items.includes(i)), `menu items: ${items}`);
+  assert.ok(['Select', 'Expand', 'Expand all levels', 'Collapse', 'Exclude', 'Focus▸'].every((i) => items.includes(i)), `menu items: ${items}`);
   ok('right-clicking an entity opens its menu');
 
   const before = await boxes();
@@ -197,7 +207,9 @@ try {
   await send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
   await send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
   await sleep(150);
-  assert.match(await evaluate("document.querySelector('#entity').innerText"), /Select a box or a line/, 'Escape clears the selection');
+  assert.match(await evaluate("document.querySelector('#entity').textContent"), /Select a box or a line/, 'Escape clears the selection');
+  assert.equal(await evaluate("document.querySelector('#selected-section').open"), false, 'and the empty Selected section folds away');
+  assert.equal(await evaluate("document.querySelector('#excluded-section').open"), false, 'as does Excluded while nothing is excluded');
   await menu('shapes', 'Expand'); await settle();
   assert.equal((await rules()).length, 1);
   await send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'z', code: 'KeyZ', windowsVirtualKeyCode: 90, modifiers: 2 });
@@ -248,7 +260,7 @@ try {
   assert.match(await evaluate("document.querySelector('#excluded-summary').textContent"), /Excluded \(1\)/);
   assert.match(await evaluate("document.querySelector('#excluded').textContent"), /shapes/);
   await evaluate("[...document.querySelectorAll('#excluded button')].find(b => b.textContent === 'Include').click()"); await settle();
-  assert.ok((await boxes()) > 1, 'Include brings the excluded entity back');
+  assert.ok((await boxes()) > 1, 'Include brings the excluded entity back, as it was');
   assert.equal(await evaluate("document.querySelector('#excluded-summary').textContent"), 'Excluded');
   await menu('shapes', 'Exclude'); await settle();
   await evaluate("[...document.querySelectorAll('#recipe label')].find(l => l.textContent.includes('Show generated'))?.remove(); 0");
@@ -295,13 +307,12 @@ try {
   const edgesNow = () => evaluate("document.querySelector('.surface')._cyreg.cy.edges().length");
   await click(...Object.values(await treeRow('Canvas'))); await sleep(200);
   const withCalls = await edgesNow();
-  await evaluate("document.querySelector('select[aria-label=\"calls for Canvas\"]').value = 'hide'; document.querySelector('select[aria-label=\"calls for Canvas\"]').dispatchEvent(new Event('change', { bubbles: true }))");
-  await settle();
+  await openMenu('Canvas'); await menuClick('Relations here'); await sleep(100);
+  await menuClick('✓ calls'); await settle();
   assert.ok((await rules()).some((r) => /^relations qname shapes::Canvas, hide calls/.test(r)), `rules: ${await rules()}`);
   assert.ok((await edgesNow()) < withCalls, 'hiding calls for Canvas draws fewer lines');
   assert.equal(await evaluate("[...document.querySelectorAll('#tree .row')].find((r) => r.querySelector('.name').textContent === 'Canvas').querySelectorAll('.override').length"), 1, 'and the entity list marks it');
-  await evaluate("document.querySelector('select[aria-label=\"calls for Canvas\"]').value = 'inherit'; document.querySelector('select[aria-label=\"calls for Canvas\"]').dispatchEvent(new Event('change', { bubbles: true }))");
-  await settle();
+  await menuClick('Back to inherited'); await settle(); await escape();
   assert.equal(await edgesNow(), withCalls, 'going back to global restores the lines');
   assert.equal(await evaluate("document.querySelectorAll('#tree .override').length"), 0, 'and the mark goes');
   ok('relation kinds can be overridden for one entity, and the list shows it');
@@ -310,23 +321,14 @@ try {
   await evaluate("[...document.querySelectorAll('#recipe label')].find((l) => l.textContent.trim() === 'private').querySelector('input').click()");
   await settle();
   assert.ok(!(await labels()).includes('shapes_'), 'turning private off hides private members');
-  await evaluate("document.querySelector('select[aria-label=\"private for Canvas\"]').value = 'show'; document.querySelector('select[aria-label=\"private for Canvas\"]').dispatchEvent(new Event('change', { bubbles: true }))");
-  await settle();
+  await openMenu('Canvas'); await menuClick('Members shown here'); await sleep(100);
+  await menuClick('private'); await settle(); await escape();
   assert.ok((await labels()).includes('shapes_'), 'but one entity can show its own');
   assert.equal(await evaluate("document.querySelectorAll('#tree .override').length"), 1);
   ok('member access levels can be hidden globally and per entity');
   // the same overrides from the right-click menu
   await button('#recipe', 'Reset'); await settle();
   await menu('shapes', 'Expand'); await menu('Canvas', 'Expand');
-  const openMenu = async (name) => {
-    const r = await treeRow(name);
-    await mouse('mouseMoved', r.x, r.y);
-    await mouse('mousePressed', r.x, r.y, { button: 'right', clickCount: 1 });
-    await mouse('mouseReleased', r.x, r.y, { button: 'right', clickCount: 1 });
-    await sleep(150);
-  };
-  const menuItems = () => evaluate("[...document.querySelectorAll('#menu button')].map((b) => ({ text: b.textContent.trim(), disabled: b.disabled }))");
-  const menuClick = (start) => evaluate(`[...document.querySelectorAll('#menu button')].find((b) => b.textContent.trim().startsWith(${JSON.stringify(start)})).click()`);
   await openMenu('Canvas');
   assert.ok((await menuItems()).some((i) => i.text.startsWith('Relations here')), 'the menu has the relations group');
   assert.ok((await menuItems()).some((i) => i.text.startsWith('Members shown here')), 'and the members group');
@@ -334,7 +336,11 @@ try {
   await menuClick('Relations here'); await sleep(100);
   assert.ok((await menuItems()).some((i) => /^✓\s*calls/.test(i.text)), 'opening it lists the kinds, with a tick on those that count');
   await menuClick('✓ calls'); await settle();
-  assert.ok((await rules()).some((r) => /^relations qname shapes::Canvas, hide calls/.test(r)), `rules: ${await rules()}`);
+  assert.equal(await evaluate("document.querySelector('#menu').hidden"), false, 'ticking keeps the menu open');
+  await menuClick('✓ inherits'); await settle();
+  assert.ok((await rules()).some((r) => /^relations qname shapes::Canvas, hide calls\+inherits/.test(r)), `several kinds in one go: ${await rules()}`);
+  await menuClick('inherits'); await settle(); await escape();
+  assert.ok((await rules()).some((r) => /^relations qname shapes::Canvas, hide calls$/.test(r)), `rules: ${await rules()}`);
   await openMenu('Canvas'); await menuClick('Relations here'); await sleep(100);
   assert.ok((await menuItems()).some((i) => /^\s*calls$/.test(i.text) || /^calls$/.test(i.text.replace(/^[✓\s]+/, '')) && !i.text.includes('✓')), 'the tick is gone once calls is hidden here');
   const back = (await menuItems()).find((i) => i.text === 'Back to inherited');
@@ -351,6 +357,42 @@ try {
   await menuClick('Include'); await settle();
   await button('#recipe', 'Reset'); await settle();
   ok('the right-click menu has the per-entity toggles, and Include');
+
+  // submenus open on hover after a moment, and long menus scroll
+  await openMenu('shapes');
+  const focusAt = await evaluate("(() => { const b = [...document.querySelectorAll('#menu button')].find((x) => x.textContent.startsWith('Focus')); const r = b.getBoundingClientRect(); return { x: r.left + 20, y: r.top + r.height / 2 }; })()");
+  await mouse('mouseMoved', focusAt.x, focusAt.y);
+  await sleep(200);
+  assert.equal(await evaluate("document.querySelectorAll('#menu .submenu').length"), 0, 'not straight away');
+  await sleep(500);
+  assert.equal(await evaluate("document.querySelectorAll('#menu .submenu').length"), 1, 'but after resting on the item');
+  assert.ok((await menuItems()).some((i) => i.text === '2 hops'));
+  await escape();
+  await send('Emulation.setDeviceMetricsOverride', { width: 1500, height: 260, deviceScaleFactor: 1, mobile: false });
+  await sleep(200);
+  await openMenu('shapes');
+  const fit = await evaluate("(() => { const m = document.querySelector('#menu .menu'); const r = m.getBoundingClientRect(); return { bottom: r.bottom, height: innerHeight, scrolls: m.scrollHeight > m.clientHeight, overflow: getComputedStyle(m).overflowY }; })()");
+  assert.ok(fit.bottom <= fit.height && fit.scrolls && fit.overflow === 'auto', `a menu taller than the window stays inside it and scrolls: ${JSON.stringify(fit)}`);
+  await escape();
+  await send('Emulation.clearDeviceMetricsOverride');
+  await sleep(200);
+  // a menu on one of several selected entities acts on all of them
+  await menu('shapes', 'Expand'); await settle();
+  await click(...Object.values(await treeRow('Canvas'))); await sleep(150);
+  const circleRow = await treeRow('Circle');
+  await mouse('mouseMoved', circleRow.x, circleRow.y);
+  await mouse('mousePressed', circleRow.x, circleRow.y, { button: 'left', clickCount: 1, modifiers: 2 });
+  await mouse('mouseReleased', circleRow.x, circleRow.y, { button: 'left', clickCount: 1, modifiers: 2 });
+  await sleep(200);
+  assert.doesNotMatch(await evaluate("document.querySelector('#entity').innerText"), /Expand|Collapse/, 'the panel has no action buttons');
+  await openMenu('Canvas');
+  assert.ok(await evaluate("document.querySelector('#menu .menu-heading')?.textContent === '2 selected'"), 'the menu says it acts on the selection');
+  await menuClick('Exclude'); await settle();
+  const excluded = await rules();
+  assert.ok(excluded.includes('exclude qname shapes::Canvas') && excluded.includes('exclude qname shapes::Circle'), `both are excluded: ${excluded}`);
+  await button('#recipe', 'Reset'); await settle();
+  await evaluate('document.activeElement.blur()'); await escape();
+  ok('submenus open on hover, long menus scroll, and the menu acts on a selection');
 
   await button('#recipe', 'Reset'); await settle();
 
@@ -388,8 +430,8 @@ try {
   // documentation links (the site is built with fixture.tag)
   const docRow = await treeRow('Canvas');
   await mouse('mouseMoved', docRow.x, docRow.y);
-  await mouse('mousePressed', docRow.x, canvasRow.y, { button: 'right', clickCount: 1 });
-  await mouse('mouseReleased', canvasRow.x, canvasRow.y, { button: 'right', clickCount: 1 });
+  await mouse('mousePressed', docRow.x, docRow.y, { button: 'right', clickCount: 1 });
+  await mouse('mouseReleased', docRow.x, docRow.y, { button: 'right', clickCount: 1 });
   await sleep(150);
   assert.equal(await evaluate("[...document.querySelectorAll('#menu button')].find(b => b.textContent === 'Show documentation').disabled"), false);
   await evaluate("[...document.querySelectorAll('#menu button')].find(b => b.textContent === 'Show documentation').click()"); await sleep(300);

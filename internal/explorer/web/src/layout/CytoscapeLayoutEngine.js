@@ -99,11 +99,14 @@ export class CytoscapeLayoutEngine extends LayoutEngine {
           boxes.set(n.id(), { x: b.x1, y: b.y1, width: b.w, height: b.h });
           return;
         }
-        // Leave room above a box for its name; Cytoscape pads every side alike.
+        // Leave room above a box for its name, and below for its ellipsis;
+        // Cytoscape pads every side alike.
         const node = view.node(n.id());
-        const top = notation.padding(node).top - 14;
+        const pad = notation.padding(node);
+        const top = pad.top - 14;
+        const bottom = Math.max(0, pad.bottom - 14);
         const width = Math.max(b.w, notation.minWidth(node));
-        boxes.set(n.id(), { x: b.x1, y: b.y1 - top, width, height: b.h + top });
+        boxes.set(n.id(), { x: b.x1, y: b.y1 - top, width, height: b.h + top + bottom });
       });
       for (const node of owners)
         for (const [id, box] of notation.placeInside(node, boxes.get(node.id))) boxes.set(id, box);

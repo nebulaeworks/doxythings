@@ -10,8 +10,14 @@ export class DeriveContext {
   /** The relation kinds the recipe enables. @type {string[]} */
   enabledRelations;
 
-  /** How much of each entity's contents is shown: none, scopes or all. @type {Map<string, string>} */
+  /** How much of each entity's contents is shown, and the position of the rule that said so. @type {Map<string, {mode: string, at: number}>} */
   #children = new Map();
+
+  /** The position in the recipe of the rule being applied. @type {number} */
+  ruleIndex = 0;
+
+  /** The position of the last focus rule, or -1. @type {number} */
+  #lastFocus = -1;
 
   /** The ids of the excluded entities, including everything inside them. @type {Set<string>} */
   #excluded = new Set();
@@ -57,7 +63,7 @@ export class DeriveContext {
    * @param {string} mode "none", "scopes" (only namespaces and the like) or "all".
    */
   showChildren(entity, mode) {
-    this.#children.set(entity.id, mode);
+    this.#children.set(entity.id, { mode, at: this.ruleIndex });
   }
 
   /**
@@ -69,9 +75,23 @@ export class DeriveContext {
    */
   childrenMode(entity) {
     return (
-      this.#children.get(entity.id) ??
+      this.#children.get(entity.id)?.mode ??
       (this.graph.kindClass(entity) === 'scope' ? 'scopes' : 'none')
     );
+  }
+
+  /**
+   * How much of an entity's contents a rule asked for after the last focus,
+   * when a focus applies. Rules from before a focus are about the view the
+   * focus replaced; rules from after it open or close boxes within it.
+   *
+   * @param {Entity} entity The entity.
+   * @return {?string} "none", "scopes" or "all", or null when no rule after
+   * the focus says.
+   */
+  modeInFocus(entity) {
+    const set = this.#children.get(entity.id);
+    return set && set.at > this.#lastFocus ? set.mode : null;
   }
 
   /**
@@ -187,6 +207,7 @@ export class DeriveContext {
    */
   keep(entities) {
     this.#kept ??= new Set();
+    this.#lastFocus = Math.max(this.#lastFocus, this.ruleIndex);
     for (const e of entities) this.#kept.add(e);
     this.#keptWithAncestors = null;
   }

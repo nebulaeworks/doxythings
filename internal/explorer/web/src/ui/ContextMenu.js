@@ -1,38 +1,70 @@
 import { Component } from './Component.js';
 import { Dom } from './Dom.js';
 import { Matcher } from '../recipe/Matcher.js';
-import { CollapseRule } from '../recipe/CollapseRule.js';
 import { ExcludeRule } from '../recipe/ExcludeRule.js';
 import { FocusRule } from '../recipe/FocusRule.js';
 import { AddRuleCommand } from '../state/AddRuleCommand.js';
 import { EntityOverrideCommand } from '../state/EntityOverrideCommand.js';
 import { ExpandCommand } from '../state/ExpandCommand.js';
+import { OpenCommand } from '../state/OpenCommand.js';
+import { Openness } from '../derive/Openness.js';
 import { ReplaceRecipeCommand } from '../state/ReplaceRecipeCommand.js';
 import { SelectCommand } from '../state/SelectCommand.js';
 
 /**
  * The menu that opens when an entity is right-clicked, in the tree or on the
- * canvas. Its items are the same controls the entity panel offers, plus
- * selection and documentation.
+ * canvas. It holds every action on entities: selecting, opening and closing,
+ * focusing, excluding, the per-entity relation and member overrides, and
+ * documentation. Right-clicking one of several selected entities acts on all
+ * of them.
+ *
+ * The menu and each submenu are separate panels on a layer above the page.
+ * A panel never reaches past the bottom of the window: a longer one scrolls.
+ * Submenus open when the pointer rests on their item for half a second, or
+ * at once on a click or the right arrow key. Ticking an item that is one of
+ * several choices, such as a relation kind, keeps the menu open so more can
+ * be ticked; the menu redraws itself to show the new state.
  */
 export class ContextMenu extends Component {
+  /** How long the pointer rests on an item before its submenu opens or another closes. @type {number} */
+  static HOVER_MS = 500;
+
+  /**
+   * An item of the menu. A null item is a separator.
+   *
+   * @typedef {{label: string, action: ?function(): void, disabled: boolean,
+   *   why: string, checked: ?boolean, radio: boolean, keepOpen: boolean,
+   *   key: ?string, submenu: ?function(): Array<?MenuItem>}} MenuItem
+   */
+
   /** Shows documentation in a modal. @type {DocModal} */
   #docs;
 
   /** Provides the current view. @type {ViewService} */
   #views;
 
-  /** The entity the menu is open for. @type {?string} */
+  /** The entity the menu was opened on. @type {?string} */
   #id = null;
 
-  /** The expanded group, "relations" or "access", or null. @type {?string} */
-  #expanded = null;
+  /** The submenus open, by the key of the item that opened each, outermost first. @type {string[]} */
+  #path = [];
 
+  /** The panels drawn: the menu itself, then each open submenu. @type {HTMLElement[]} */
+  #panels = [];
+
+  /** Where the menu was opened, in window coordinates. @type {{x: number, y: number}} */
+  #at = { x: 0, y: 0 };
+
+  /** A submenu waiting to open or close while the pointer rests. @type {?number} */
+  #timer = null;
+
+  /** How the next focus is done: direction and relation kind ("" for the enabled ones). @type {{direction: string, relations: string}} */
+  #focus = { direction: 'both', relations: '' };
 
   /**
    * Create the menu.
    *
-   * @param {HTMLElement} root The element the menu is drawn in.
+   * @param {HTMLElement} root The layer the menu's panels are drawn on.
    * @param {Store} store The application state.
    * @param {CommandBus} bus Carries out the user's actions.
    * @param {DocModal} docs Shows documentation.
@@ -44,8 +76,11 @@ export class ContextMenu extends Component {
     this.#views = views;
     document.addEventListener('click', () => this.close());
     document.addEventListener('keydown', (e) => {
+      if (this.root.hidden) return;
       if (e.key === 'Escape') this.close();
+      else if (e.key === 'ArrowLeft' && this.#path.length > 0) this.#closeFrom(this.#path.length);
     });
+    root.addEventListener('click', (e) => e.stopPropagation());
   }
 
   /**
@@ -56,10 +91,13 @@ export class ContextMenu extends Component {
   }
 
   /**
-   * Respond to a change in the store by closing the menu.
+   * Redraw the open menu after a change, so ticks show the new state. The
+   * open submenus stay open.
    */
   update() {
-    this.close();
+    if (this.root.hidden || this.#id === null) return;
+    if (this.store.graph.entity(this.#id) === null) this.close();
+    else this.#redraw();
   }
 
   /**
@@ -68,153 +106,257 @@ export class ContextMenu extends Component {
    * @param {string} id The entity's id.
    * @param {number} x The horizontal position, in window coordinates.
    * @param {number} y The vertical position, in window coordinates.
+   * @param {?string} [submenu] A submenu to open straight away, such as
+   * "relations" or "access".
    */
-  open(id, x, y) {
+  open(id, x, y, submenu = null) {
     this.#id = id;
-    this.#expanded = null;
-    this.#place(x, y);
-  }
-
-  /**
-   * Draw the menu for the current entity and put it where the click was.
-   *
-   * @param {number} x The horizontal position, in window coordinates.
-   * @param {number} y The vertical position, in window coordinates.
-   */
-  #place(x, y) {
-    this.#draw();
+    this.#path = submenu ? [submenu] : [];
+    this.#at = { x, y };
     this.root.hidden = false;
-    const box = this.root.getBoundingClientRect();
-    this.root.style.left = `${Math.max(4, Math.min(x, window.innerWidth - box.width - 8))}px`;
-    this.root.style.top = `${Math.max(4, Math.min(y, window.innerHeight - box.height - 8))}px`;
+    this.#redraw();
   }
 
   /**
-   * Build the menu's items.
+   * Close the menu and its submenus.
    */
-  #draw() {
-    const id = this.#id;
-    const graph = this.store.graph;
-    const entity = graph.entity(id);
-    const view = this.#views.view;
-    const where = new Matcher({ qname: entity.qname });
-    const add = (rule) => () => this.bus.execute(new AddRuleCommand(rule));
-    const reason = view.hiddenReason(entity);
-    const exclusion =
-      reason === 'excluded'
-        ? ['Include', () => this.#include(entity)]
-        : [
-            'Exclude',
-            add(new ExcludeRule(where)),
-            reason !== null,
-            'It is already hidden, or something that contains it is excluded.',
-          ];
-    const items = [
-      this.store.selection.has(id)
-        ? ['Remove from selection', () => this.bus.execute(new SelectCommand(id, 'toggle'))]
-        : ['Select', () => this.bus.execute(new SelectCommand(id))],
-      [
-        'Add to selection',
-        () => this.bus.execute(new SelectCommand(id, 'toggle')),
-        this.store.selection.has(id),
-      ],
-      null,
-      [
-        'Expand',
-        () => this.bus.execute(new ExpandCommand(id, view, 1)),
-        graph.childrenOf(entity).length === 0,
-      ],
-      ['Collapse', add(new CollapseRule(where)), graph.childrenOf(entity).length === 0],
-      ['Focus: neighbours', add(new FocusRule(where, null, 'both', 1))],
-      ['Focus: 2 hops', add(new FocusRule(where, null, 'both', 2))],
-      exclusion,
-      null,
-      ...this.#section('relations', 'Relations here', this.#relationKinds(), entity),
-      ...(graph.descendantsOf(entity).some((d) => d.access)
-        ? this.#section('access', 'Members shown here', ['public', 'protected', 'private'], entity)
-        : []),
-      null,
-      [
-        'Show documentation',
-        () => this.#docs.open(entity),
-        !entity.doc?.href || !this.#docs.available,
-        'This entity has no documentation link. Build the explorer with --tagfile and --docs.',
-      ],
-      ['Copy qualified name', () => navigator.clipboard?.writeText(entity.qname)],
-    ];
+  close() {
+    this.#cancelTimer();
+    this.#path = [];
+    this.root.hidden = true;
     Dom.clear(this.root);
-    let lastWasRule = true;
-    for (const item of items) {
-      if (item === null) {
-        if (!lastWasRule) this.root.append(Dom.el('hr'));
-        lastWasRule = true;
-        continue;
-      }
-      lastWasRule = false;
-      this.root.append(this.#button(item));
+    this.#panels = [];
+  }
+
+  /**
+   * Draw the menu and reopen the submenus that were open.
+   */
+  #redraw() {
+    this.#cancelTimer();
+    const scroll = this.#panels.map((p) => p.scrollTop);
+    Dom.clear(this.root);
+    this.#panels = [];
+    const panel = this.#panel(this.#items(), 0);
+    const size = panel.getBoundingClientRect();
+    ContextMenu.#placeAt(panel, Math.min(this.#at.x, window.innerWidth - size.width - 8), this.#at.y, size);
+    panel.restoreScroll(scroll[0] ?? 0);
+    const path = this.#path;
+    this.#path = [];
+    for (const key of path) {
+      const button = this.#panels[this.#panels.length - 1].querySelector(
+        `:scope > button[data-key="${CSS.escape(key)}"]`,
+      );
+      if (!button) break;
+      this.#openSubmenu(button, this.#panels.length - 1);
+      this.#panels[this.#panels.length - 1].restoreScroll(scroll[this.#panels.length - 1] ?? 0);
     }
   }
 
   /**
-   * Build one menu item.
+   * Make a panel of items and put it on the layer.
    *
-   * @param {Array} item [label, action, disabled, why, options]: options may
-   * hold `checked`, `indent` and `keepOpen`.
-   * @return {HTMLButtonElement} The button.
+   * @param {Array<?MenuItem>} items The items.
+   * @param {number} level 0 for the menu, 1 for its submenus, and so on.
+   * @return {HTMLElement} The panel, not yet placed.
    */
-  #button(item) {
-    const [label, action, disabled, why, options = {}] = item;
-    const checkable = options.checked !== undefined;
-    return Dom.el('button', {
-      text: checkable ? `${options.checked ? '✓' : '\u2003'} ${label}` : label,
-      class: options.indent ? 'indent' : '',
-      disabled: Boolean(disabled),
-      attrs: {
-        role: checkable ? 'menuitemcheckbox' : 'menuitem',
-        ...(checkable ? { 'aria-checked': String(options.checked) } : {}),
-        ...(options.expanded !== undefined ? { 'aria-expanded': String(options.expanded) } : {}),
-        ...(disabled && why ? { title: why } : {}),
-      },
-      on: {
-        click: (e) => {
-          e.stopPropagation();
-          if (!options.keepOpen) this.close();
-          action();
-        },
-      },
+  #panel(items, level) {
+    const panel = Dom.el('div', { class: level === 0 ? 'menu' : 'menu submenu', attrs: { role: 'menu' } });
+    panel.addEventListener('mouseenter', () => this.#cancelTimer());
+    // A submenu stays beside the item that opened it, so it closes when that item scrolls away.
+    let last = 0;
+    panel.addEventListener('scroll', () => {
+      if (Math.abs(panel.scrollTop - last) < 1) return; // put back after a redraw
+      last = panel.scrollTop;
+      this.#closeFrom(level + 1);
     });
+    panel.restoreScroll = (top) => {
+      last = top;
+      panel.scrollTop = top;
+    };
+    this.#fill(panel, items, level);
+    this.root.append(panel);
+    this.#panels.push(panel);
+    return panel;
   }
 
   /**
-   * An expandable group of on/off items for one entity: relation kinds or
-   * access levels. Each item shows whether the kind or level counts for the
-   * entity now and, when clicked, flips that for this entity alone.
+   * Put a panel at a place in the window, keeping it inside the window. A
+   * panel taller than the window starts at the top and scrolls.
+   *
+   * @param {HTMLElement} panel The panel.
+   * @param {number} x The left edge wanted.
+   * @param {number} y The top edge wanted.
+   * @param {DOMRect} size The panel's size.
+   */
+  static #placeAt(panel, x, y, size) {
+    panel.style.left = `${Math.max(4, x)}px`;
+    panel.style.top = `${Math.max(4, Math.min(y, window.innerHeight - size.height - 8))}px`;
+  }
+
+  /**
+   * The entities the menu acts on: the one right-clicked, or the whole
+   * selection when it is part of a selection of several.
+   *
+   * @return {Entity[]} The entities.
+   */
+  #targets() {
+    const graph = this.store.graph;
+    const ids = this.store.selection.ids;
+    if (ids.length > 1 && ids.includes(this.#id))
+      return ids.map((i) => graph.entity(i)).filter((e) => e !== null);
+    return [graph.entity(this.#id)];
+  }
+
+  /**
+   * The menu's items for the entity, or the entities, it acts on.
+   *
+   * @return {Array<?MenuItem>} The items.
+   */
+  #items() {
+    const graph = this.store.graph;
+    const entity = graph.entity(this.#id);
+    const targets = this.#targets();
+    const several = targets.length > 1;
+    const view = this.#views.view;
+    const where = (e) => new Matcher({ qname: e.qname });
+    const all = (make) => () => targets.forEach((e) => this.bus.execute(make(e)));
+    const empty = targets.every((e) => graph.childrenOf(e).length === 0);
+    const reason = view.hiddenReason(entity);
+    const selected = this.store.selection.has(entity.id);
+    const items = [
+      several ? ContextMenu.#heading(`${targets.length} selected`) : null,
+      selected
+        ? this.#item('Remove from selection', () => this.bus.execute(new SelectCommand(entity.id, 'toggle')))
+        : this.#item('Select', () => this.bus.execute(new SelectCommand(entity.id))),
+      this.#item('Add to selection', () => this.bus.execute(new SelectCommand(entity.id, 'toggle')), {
+        disabled: selected,
+      }),
+      null,
+      ...this.#openItems(targets, empty),
+      this.#item('Expand all levels', all((e) => new ExpandCommand(e.id, view, 99)), { disabled: empty }),
+      this.#submenu(view.focused ? 'Add to focus' : 'Focus', 'focus', () => this.#focusItems(targets)),
+      !several && reason === 'excluded'
+        ? this.#item('Include', () => this.#include(entity))
+        : this.#item('Exclude', all((e) => new AddRuleCommand(new ExcludeRule(where(e)))), {
+            disabled: !several && reason !== null,
+            why: 'It is already hidden, or something that contains it is excluded.',
+          }),
+    ];
+    if (!several) {
+      items.push(null, this.#submenu('Relations here', 'relations', () => this.#overrideItems('relations', this.#relationKinds(), entity)));
+      if (graph.descendantsOf(entity).some((d) => d.access))
+        items.push(this.#submenu('Members shown here', 'access', () => this.#overrideItems('access', ['public', 'protected', 'private'], entity)));
+      items.push(
+        null,
+        this.#item('Show documentation', () => this.#docs.open(entity), {
+          disabled: !entity.doc?.href || !this.#docs.available,
+          why: 'This entity has no documentation link. Build the explorer with --tagfile and --docs.',
+        }),
+        this.#item('Copy qualified name', () => navigator.clipboard?.writeText(entity.qname)),
+      );
+    }
+    return items;
+  }
+
+  /**
+   * The items that open and close the entities. A single entity that can show
+   * only the namespaces inside it gets its three states to choose from, with
+   * the current one marked; otherwise there is Expand and Collapse.
+   *
+   * @param {Entity[]} targets The entities.
+   * @param {boolean} empty Whether none of them has anything inside.
+   * @return {MenuItem[]} The items.
+   */
+  #openItems(targets, empty) {
+    const view = this.#views.view;
+    const graph = this.store.graph;
+    const all = (state) => () => targets.forEach((e) => this.bus.execute(new OpenCommand(e.id, view, state)));
+    const states = targets.length === 1 ? Openness.states(targets[0], view, graph) : [];
+    if (!states.includes('scopes'))
+      return [
+        this.#item('Expand', all('all'), { disabled: empty }),
+        this.#item('Collapse', all('none'), { disabled: empty }),
+      ];
+    const node = view.node(targets[0].id);
+    const now = node === null ? null : Openness.of(node);
+    return [
+      ['none', 'Closed'],
+      ['scopes', 'Namespaces only'],
+      ['all', 'Everything'],
+    ].map(([state, label]) => this.#item(label, all(state), { checked: now === state, radio: true }));
+  }
+
+  /**
+   * The Focus submenu: how many hops to show around the entities, and which
+   * way and which relations to follow. The choices stay ticked for next time.
+   *
+   * @param {Entity[]} targets The entities to focus on.
+   * @return {Array<?MenuItem>} The items.
+   */
+  #focusItems(targets) {
+    const f = this.#focus;
+    const focus = (hops) => () =>
+      targets.forEach((e) =>
+        this.bus.execute(
+          new AddRuleCommand(
+            new FocusRule(new Matcher({ qname: e.qname }), f.relations ? [f.relations] : null, f.direction, hops),
+          ),
+        ),
+      );
+    const choose = (field, value) => () => {
+      this.#focus = { ...this.#focus, [field]: value };
+      this.#redraw();
+    };
+    const graph = this.store.graph;
+    return [
+      this.#item('Neighbours (1 hop)', focus(1)),
+      this.#item('2 hops', focus(2)),
+      this.#item('3 hops', focus(3)),
+      null,
+      ...[
+        ['both', 'Both ways'],
+        ['out', 'What it uses'],
+        ['in', 'What uses it'],
+      ].map(([value, label]) =>
+        this.#item(label, choose('direction', value), { checked: f.direction === value, radio: true, keepOpen: true }),
+      ),
+      null,
+      this.#submenu('Following', 'focus-relations', () => [
+        this.#item('Enabled relations', choose('relations', ''), {
+          checked: f.relations === '',
+          radio: true,
+          keepOpen: true,
+        }),
+        null,
+        ...this.#relationKinds().map((k) =>
+          this.#item(graph.relationKinds[k]?.label ?? k, choose('relations', k), {
+            checked: f.relations === k,
+            radio: true,
+            keepOpen: true,
+          }),
+        ),
+      ]),
+    ];
+  }
+
+  /**
+   * The items of an override submenu for one entity: relation kinds or
+   * access levels. Each shows whether the kind or level counts for the
+   * entity now and, when clicked, flips that for this entity alone; the menu
+   * stays open so several can be flipped.
    *
    * @param {string} what "relations" or "access".
-   * @param {string} title The group's heading.
    * @param {string[]} keys The relation kinds or access levels.
    * @param {Entity} entity The entity.
-   * @return {Array[]} The heading item, then the items when it is open.
+   * @return {Array<?MenuItem>} The items.
    */
-  #section(what, title, keys, entity) {
+  #overrideItems(what, keys, entity) {
     const graph = this.store.graph;
     const recipe = this.store.recipe;
-    const open = this.#expanded === what;
-    const heading = [
-      `${title} ${open ? '▾' : '▸'}`,
-      () => {
-        this.#expanded = open ? null : what;
-        this.#draw();
-      },
-      false,
-      '',
-      { keepOpen: true, expanded: open },
-    ];
-    if (!open) return [heading];
     const rows = keys.map((key) => {
       const on = EntityOverrideCommand.effective(recipe, graph, entity, what, key);
       const label = what === 'relations' ? (graph.relationKinds[key]?.label ?? key) : key;
-      return [
+      return this.#item(
         label,
         () =>
           this.bus.execute(
@@ -225,20 +367,198 @@ export class ContextMenu extends Component {
               EntityOverrideCommand.valueFor(recipe, graph, entity, what, key, !on),
             ),
           ),
-        false,
-        '',
-        { checked: on, indent: true },
-      ];
+        { checked: on, keepOpen: true },
+      );
     });
-    const own = EntityOverrideCommand.find(recipe, what, entity.qname);
-    const reset = [
-      'Back to inherited',
-      () => this.#clear(what, entity),
-      own < 0,
-      'Nothing is overridden for this entity.',
-      { indent: true },
+    return [
+      ...rows,
+      null,
+      this.#item('Back to inherited', () => this.#clear(what, entity), {
+        disabled: EntityOverrideCommand.find(recipe, what, entity.qname) < 0,
+        why: 'Nothing is overridden for this entity.',
+        keepOpen: true,
+      }),
     ];
-    return [heading, ...rows, reset];
+  }
+
+  /**
+   * Make an item that does something.
+   *
+   * @param {string} label The text.
+   * @param {function(): void} action What it does.
+   * @param {object} [options] disabled, why (shown when disabled), checked,
+   * radio and keepOpen.
+   * @return {MenuItem} The item.
+   */
+  #item(label, action, options = {}) {
+    return {
+      label,
+      action,
+      disabled: false,
+      why: '',
+      checked: null,
+      radio: false,
+      keepOpen: false,
+      key: null,
+      submenu: null,
+      ...options,
+    };
+  }
+
+  /**
+   * Make an item that opens a submenu.
+   *
+   * @param {string} label The text.
+   * @param {string} key Identifies the submenu, so it can be reopened after
+   * a redraw.
+   * @param {function(): Array<?MenuItem>} items Builds the submenu's items.
+   * @return {MenuItem} The item.
+   */
+  #submenu(label, key, items) {
+    return { ...this.#item(label, null), key, submenu: items };
+  }
+
+  /**
+   * Make a heading: a line of text that cannot be clicked.
+   *
+   * @param {string} label The text.
+   * @return {MenuItem} The item.
+   */
+  static #heading(label) {
+    return { label, action: null, disabled: true, why: '', checked: null, radio: false, keepOpen: false, key: null, submenu: null, heading: true };
+  }
+
+  /**
+   * Draw items into a panel.
+   *
+   * @param {HTMLElement} panel The menu or a submenu.
+   * @param {Array<?MenuItem>} items The items.
+   * @param {number} level 0 for the menu, 1 for its submenus, and so on.
+   */
+  #fill(panel, items, level) {
+    let lastWasRule = true;
+    for (const item of items) {
+      if (item === null) {
+        if (!lastWasRule) panel.append(Dom.el('hr'));
+        lastWasRule = true;
+        continue;
+      }
+      lastWasRule = false;
+      panel.append(item.heading ? Dom.el('div', { class: 'menu-heading', text: item.label }) : this.#button(item, level));
+    }
+  }
+
+  /**
+   * Draw one item.
+   *
+   * @param {MenuItem} item The item.
+   * @param {number} level The level of the panel it is in.
+   * @return {HTMLButtonElement} The button.
+   */
+  #button(item, level) {
+    const checkable = item.checked !== null;
+    const mark = checkable ? (item.checked ? (item.radio ? '●' : '✓') : ' ') : null;
+    const button = Dom.el(
+      'button',
+      {
+        class: item.submenu ? 'has-submenu' : '',
+        disabled: item.disabled,
+        attrs: {
+          role: checkable ? (item.radio ? 'menuitemradio' : 'menuitemcheckbox') : 'menuitem',
+          ...(checkable ? { 'aria-checked': String(item.checked) } : {}),
+          ...(item.submenu ? { 'aria-haspopup': 'menu', 'aria-expanded': 'false', 'data-key': item.key } : {}),
+          ...(item.disabled && item.why ? { title: item.why } : {}),
+        },
+        on: {
+          click: (e) => {
+            e.stopPropagation();
+            if (item.submenu) {
+              this.#cancelTimer();
+              this.#openSubmenu(e.currentTarget, level);
+              return;
+            }
+            if (!item.keepOpen) this.close();
+            item.action();
+          },
+          mouseenter: (e) => this.#hover(e.currentTarget, item, level),
+          keydown: (e) => {
+            if (e.key === 'ArrowRight' && item.submenu) {
+              e.preventDefault();
+              this.#openSubmenu(e.currentTarget, level);
+              this.#panels[level + 1]?.querySelector('button:not(:disabled)')?.focus();
+            }
+          },
+        },
+      },
+      checkable ? `${mark} ${item.label}` : item.label,
+    );
+    if (item.submenu) button.append(Dom.el('span', { class: 'submenu-arrow', text: '▸', attrs: { 'aria-hidden': 'true' } }));
+    button.submenu = item.submenu;
+    return button;
+  }
+
+  /**
+   * The pointer rests on an item: after a moment, open its submenu, or close
+   * a submenu opened from another item of the same panel.
+   *
+   * @param {HTMLButtonElement} button The item.
+   * @param {MenuItem} item Its description.
+   * @param {number} level The level of its panel.
+   */
+  #hover(button, item, level) {
+    this.#cancelTimer();
+    const openHere = this.#path[level] === item.key && item.submenu;
+    if (openHere) return;
+    if (!item.submenu && this.#path.length <= level) return;
+    this.#timer = setTimeout(() => {
+      this.#timer = null;
+      if (item.submenu) this.#openSubmenu(button, level);
+      else this.#closeFrom(level + 1);
+    }, ContextMenu.HOVER_MS);
+  }
+
+  /**
+   * Open the submenu of an item, closing any deeper ones.
+   *
+   * @param {HTMLButtonElement} button The item.
+   * @param {number} level The level of its panel.
+   */
+  #openSubmenu(button, level) {
+    this.#closeFrom(level + 1);
+    const panel = this.#panel(button.submenu(), level + 1);
+    button.setAttribute('aria-expanded', 'true');
+    button.classList.add('open');
+    this.#path.push(button.dataset.key);
+    const at = button.getBoundingClientRect();
+    const size = panel.getBoundingClientRect();
+    let left = at.right - 2;
+    if (at.right + size.width > window.innerWidth - 8) left = at.left - size.width + 2;
+    ContextMenu.#placeAt(panel, left, at.top - 5, size);
+  }
+
+  /**
+   * Close the submenus from a level down.
+   *
+   * @param {number} level The first level to close; 1 closes every submenu.
+   */
+  #closeFrom(level) {
+    while (this.#panels.length > Math.max(level, 1)) {
+      this.#panels.pop().remove();
+      this.#path.pop();
+    }
+    const parent = this.#panels[level - 1];
+    parent?.querySelectorAll(':scope > button.open').forEach((b) => {
+      b.classList.remove('open');
+      b.setAttribute('aria-expanded', 'false');
+    });
+  }
+
+  /**
+   * Stop a submenu that was about to open or close.
+   */
+  #cancelTimer() {
+    if (this.#timer !== null) clearTimeout(this.#timer);
+    this.#timer = null;
   }
 
   /**
@@ -277,12 +597,5 @@ export class ContextMenu extends Component {
         recipe = recipe.withoutRule(i);
     }
     this.bus.execute(new ReplaceRecipeCommand(recipe));
-  }
-
-  /**
-   * Close the menu.
-   */
-  close() {
-    this.root.hidden = true;
   }
 }

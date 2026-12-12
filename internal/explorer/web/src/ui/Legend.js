@@ -46,7 +46,7 @@ export class Legend extends Component {
         'ul',
         { class: 'legend' },
         row(RelationSwatch.box('class'), 'Class: its name over a body. Closed, the body shows … when there is more inside; open, it lists the attributes, then the operations, as rows that lines attach to. «struct», «enumeration» and «template» say what kind of type it is.'),
-        row(RelationSwatch.box('package'), 'Package: a namespace or module'),
+        row(RelationSwatch.box('package'), 'Package: a namespace or module. Double-click goes round closed, namespaces only (with … at its foot) and everything inside.'),
         row(RelationSwatch.box('item'), 'A function or variable outside any class'),
         row(text('+ # -'), 'Public, protected, private. Underlined: static. Italics: abstract or pure virtual.'),
         row(text('(12)'), 'Entities inside that are not shown yet. Double-click a box to open it.'),

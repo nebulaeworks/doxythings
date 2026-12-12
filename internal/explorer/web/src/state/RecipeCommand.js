@@ -30,9 +30,10 @@ export class RecipeCommand extends Command {
   }
 
   /**
-   * Whether rules this change makes redundant are dropped afterwards. A
-   * command that puts in exactly the recipe the user asked for, such as
-   * removing one rule, says no.
+   * Whether rules that change nothing are dropped afterwards. A command that
+   * puts in exactly the recipe the user asked for, such as removing one rule,
+   * says no, and so does a change of settings, after which a rule that
+   * changes nothing now may matter again once the setting is changed back.
    *
    * @return {boolean} True to simplify.
    */
@@ -49,7 +50,7 @@ export class RecipeCommand extends Command {
   execute(store, undo) {
     const before = store.recipe;
     let after = this.change(before, store.graph);
-    if (this.simplifies) after = RecipeCommand.#simplifier.simplify(before, after, store.graph);
+    if (this.simplifies) after = RecipeCommand.#simplifier.simplify(after, store.graph);
     if (after.equals(before)) return;
     undo.record(before);
     store.setRecipe(after);

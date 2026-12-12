@@ -26,6 +26,7 @@ export class ViewDeriver {
     const stale = [];
     const ordered = [...recipe.rules].sort((a, b) => a.phase - b.phase);
     for (const rule of ordered) {
+      context.ruleIndex = recipe.rules.indexOf(rule);
       const matched = rule.match.select(graph);
       if (matched.length === 0) stale.push(rule);
       rule.apply(context, matched);
@@ -33,6 +34,7 @@ export class ViewDeriver {
     const nodes = new Map();
     const roots = [];
     for (const entity of graph.roots) {
+      if (!context.shownInFocus(entity)) continue;
       const node = this.#build(graph, context, entity, null, nodes);
       if (node !== null) roots.push(node);
     }
@@ -51,22 +53,44 @@ export class ViewDeriver {
    * @return {?ViewNode} The box, or null when the entity is not shown.
    */
   #build(graph, context, entity, parent, nodes) {
-    if (context.isExcluded(entity) || context.isAccessHidden(entity) || !context.shownInFocus(entity))
-      return null;
+    if (context.isExcluded(entity) || context.isAccessHidden(entity)) return null;
     const node = new ViewNode(entity, parent, graph.kindClass(entity));
     nodes.set(entity.id, node);
-    const mode = context.childrenMode(entity);
     for (const child of graph.childrenOf(entity)) {
-      const wanted =
-        context.focused ||
-        mode === 'all' ||
-        (mode === 'scopes' && this.#isNamedScope(graph, child));
-      if (!wanted) continue;
+      const wanted = this.#wanted(graph, context, entity, child);
+      if (!wanted) {
+        if (context.hiddenReason(child) === null) node.closedInside = true;
+        continue;
+      }
       const childNode = this.#build(graph, context, child, node, nodes);
       if (childNode !== null) node.children.push(childNode);
     }
-    if (!context.focused) node.hidden = this.#hiddenCount(graph, context, node);
+    node.hidden = this.#hiddenCount(graph, context, node);
     return node;
+  }
+
+  /**
+   * Whether a child gets a box inside its container's box. Without a focus,
+   * the container's mode decides: nothing, only named scopes, or everything.
+   * With a focus, a container shows what leads to the focused entities,
+   * unless a rule made after the focus closes it, or opens it further.
+   *
+   * @param {Graph} graph The graph.
+   * @param {DeriveContext} context The state the view is built from.
+   * @param {Entity} entity The container.
+   * @param {Entity} child The child.
+   * @return {boolean} True when the child is drawn, if nothing hides it.
+   */
+  #wanted(graph, context, entity, child) {
+    const scope = ViewDeriver.isNamedScope(graph, child);
+    if (context.focused) {
+      const mode = context.modeInFocus(entity);
+      if (mode === 'none') return false;
+      if (mode === 'all') return true;
+      return context.shownInFocus(child) || (mode === 'scopes' && scope);
+    }
+    const mode = context.childrenMode(entity);
+    return mode === 'all' || (mode === 'scopes' && scope);
   }
 
   /**
@@ -78,7 +102,7 @@ export class ViewDeriver {
    * @param {Entity} child The child.
    * @return {boolean} True for a scope with external linkage.
    */
-  #isNamedScope(graph, child) {
+  static isNamedScope(graph, child) {
     return graph.kindClass(child) === 'scope' && child.linkage !== 'internal';
   }
 

@@ -28,4 +28,14 @@ export class SettingsCommand extends RecipeCommand {
   change(recipe) {
     return recipe.withSettings(this.#patch);
   }
+
+  /**
+   * Rules are kept: a rule that changes nothing under the new settings may
+   * matter again once they are changed back.
+   *
+   * @return {boolean} False.
+   */
+  get simplifies() {
+    return false;
+  }
 }

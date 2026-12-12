@@ -56,6 +56,9 @@ export class UmlNotation {
   /** The space around the boxes inside an open box. @type {number} */
   static INSET = 12;
 
+  /** The extra space at the foot of an open box for its ellipsis. @type {number} */
+  static MORE = 12;
+
   /** The space above and below the lines of a compartment. @type {number} */
   static #PAD = 3;
 
@@ -139,7 +142,20 @@ export class UmlNotation {
    */
   padding(node) {
     const inset = UmlNotation.INSET;
-    return { top: this.#plan(node).headHeight + inset, left: inset, bottom: inset, right: inset };
+    const bottom = this.#marksMore(node) ? inset + UmlNotation.MORE : inset;
+    return { top: this.#plan(node).headHeight + inset, left: inset, bottom, right: inset };
+  }
+
+  /**
+   * Whether an open box shows an ellipsis at its foot, because something
+   * directly inside it is still closed away, as in a namespace that shows
+   * only the namespaces in it.
+   *
+   * @param {ViewNode} node The box.
+   * @return {boolean} True for an open package with more inside.
+   */
+  #marksMore(node) {
+    return node.kindClass === 'scope' && node.children.length > 0 && node.closedInside;
   }
 
   /**
@@ -201,6 +217,8 @@ export class UmlNotation {
         const texts = open
           ? plan.head.map((t) => ({ ...t, x: 8, anchor: 'start' }))
           : plan.head.map((t) => mid({ ...t, y: t.y + (height - plan.height) / 2 }));
+        if (this.#marksMore(node))
+          texts.push(mid({ ...this.#line('…', height - UmlNotation.INSET, { muted: true, bold: true }) }));
         return { ...base, shape: 'package', tab: { width: tabWidth, height: tabHeight }, rules: [], texts };
       }
       case 'class':

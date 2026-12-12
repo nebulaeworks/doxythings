@@ -15,11 +15,11 @@
       <div id="tree" class="tree-host"></div>
     </section>
     <div class="panes">
-      <details open class="section">
+      <details id="selected-section" class="section">
         <summary>Selected</summary>
         <div id="entity"></div>
       </details>
-      <details open class="section">
+      <details id="excluded-section" class="section">
         <summary id="excluded-summary">Excluded</summary>
         <div id="excluded"></div>
       </details>
@@ -35,7 +35,7 @@
   </aside>
   <div id="canvas" class="canvas" role="application" aria-label="Code graph"></div>
 </main>
-<div id="menu" class="menu" role="menu" hidden></div>
+<div id="menu" class="menu-layer" hidden></div>
 <dialog id="docs" class="docs"></dialog>
 <script src="vendor/cytoscape.min.js"></script>
 <script src="vendor/layout-base.js"></script>

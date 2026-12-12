@@ -1,20 +1,16 @@
 import { Component } from './Component.js';
 import { Dom } from './Dom.js';
 import { ConnectionFinder } from '../derive/ConnectionFinder.js';
-import { Matcher } from '../recipe/Matcher.js';
-import { CollapseRule } from '../recipe/CollapseRule.js';
-import { ExcludeRule } from '../recipe/ExcludeRule.js';
-import { FocusRule } from '../recipe/FocusRule.js';
-import { AddRuleCommand } from '../state/AddRuleCommand.js';
 import { EntityOverrideCommand } from '../state/EntityOverrideCommand.js';
-import { ExpandCommand } from '../state/ExpandCommand.js';
 import { RevealCommand } from '../state/RevealCommand.js';
 import { SelectCommand } from '../state/SelectCommand.js';
 
 /**
- * Shows the selected entity and the controls that act on it: expand,
- * collapse, focus on its neighbourhood, exclude, open its documentation, and
- * what it uses and is used by.
+ * Shows what is selected: an entity's details, what it uses and is used by,
+ * and anything overridden for it; what connects several selected boxes; or
+ * why a selected line is drawn. It is for reading: the actions are in the
+ * right-click menu, and the panel only links to other entities and to the
+ * documentation.
  */
 export class EntityPanel extends Component {
   /** Finds what connects selected boxes. @type {ConnectionFinder} */
@@ -34,9 +30,6 @@ export class EntityPanel extends Component {
 
   /** Shows documentation. @type {DocModal} */
   #docs;
-
-  /** The focus controls the user last set. @type {{direction: string, hops: number, relations: string}} */
-  #focus = { direction: 'both', hops: 1, relations: '' };
 
   /**
    * Create the panel.
@@ -63,16 +56,21 @@ export class EntityPanel extends Component {
     if (ids.length > 1) {
       const graph = this.store.graph;
       const entities = ids.filter((id) => graph.entity(id) !== null);
+      // Connections are between boxes, so selected entities that are not drawn are left out.
+      const shown = entities.filter((id) => this.#views.view.node(id) !== null);
       Dom.append(
         this.root,
         Dom.el('p', { text: `${ids.length} selected:` }),
         Dom.el(
           'ul',
           { class: 'links' },
-          ...ids.map((id) => Dom.el('li', { text: graph.entity(id)?.qname ?? id })),
+          ...ids.map((id) => {
+            const e = graph.entity(id);
+            return Dom.el('li', {}, e ? this.#link(e) : id);
+          }),
         ),
-        entities.length > 0 ? this.#actions(entities) : null,
-        entities.length > 1 ? this.#connections(entities) : null,
+        shown.length > 1 ? this.#connections(shown) : null,
+        EntityPanel.#hint(`Right-click any of them to act on all ${entities.length}.`),
       );
       return;
     }
@@ -91,9 +89,25 @@ export class EntityPanel extends Component {
         ? Dom.el('p', { class: 'muted', text: `${entity.loc.file}:${entity.loc.line}` })
         : null,
       this.#attributes(entity),
-      this.#actions([entity.id]),
+      entity.doc?.href && this.#docs.available
+        ? Dom.el(
+            'p',
+            {},
+            Dom.el('a', {
+              href: '#',
+              text: 'Documentation',
+              on: {
+                click: (e) => {
+                  e.preventDefault();
+                  this.#docs.open(entity);
+                },
+              },
+            }),
+          )
+        : null,
       this.#overrides(entity),
       this.#relations(entity),
+      EntityPanel.#hint('Right-click it, on the canvas or in the list, for what you can do with it.'),
     );
   }
 
@@ -148,7 +162,7 @@ export class EntityPanel extends Component {
       this.root,
       Dom.el('p', {
         class: 'muted',
-        text: 'Select a box or a line to see what it is and what you can do with it.',
+        text: 'Select a box or a line to see what it is. Right-click a box for what you can do with it.',
       }),
     );
   }
@@ -242,172 +256,60 @@ export class EntityPanel extends Component {
   }
 
   /**
-   * Build the controls that act on the given entities.
-   *
-   * @param {string[]} ids The entity ids.
-   * @return {HTMLElement} The controls.
-   */
-  #actions(ids) {
-    const graph = this.store.graph;
-    const where = (id) => new Matcher({ qname: graph.entity(id).qname });
-    const each = (make) => () =>
-      ids.forEach((id) => this.bus.execute(new AddRuleCommand(make(where(id)))));
-    const kinds = [...new Set(graph.relations.map((r) => r.kind))].sort();
-    const sel = (options, current, onChange) =>
-      Dom.el(
-        'select',
-        { on: { change: (e) => onChange(e.target.value) } },
-        ...options.map(([v, label]) =>
-          Dom.el('option', { value: v, text: label, selected: v === String(current) }),
-        ),
-      );
-    const focus = () =>
-      each(
-        (m) =>
-          new FocusRule(
-            m,
-            this.#focus.relations ? [this.#focus.relations] : null,
-            this.#focus.direction,
-            this.#focus.hops,
-          ),
-      )();
-    const only = ids.length === 1 ? graph.entity(ids[0]) : null;
-    return Dom.el(
-      'div',
-      { class: 'actions' },
-      Dom.el(
-        'div',
-        { class: 'row-actions' },
-        Dom.el('button', {
-          text: 'Expand',
-          on: {
-            click: () =>
-              ids.forEach((id) => this.bus.execute(new ExpandCommand(id, this.#views.view, 1))),
-          },
-        }),
-        Dom.el('button', {
-          text: 'Expand all',
-          on: {
-            click: () =>
-              ids.forEach((id) => this.bus.execute(new ExpandCommand(id, this.#views.view, 99))),
-          },
-        }),
-        Dom.el('button', { text: 'Collapse', on: { click: each((m) => new CollapseRule(m)) } }),
-        Dom.el('button', { text: 'Exclude', on: { click: each((m) => new ExcludeRule(m)) } }),
-        only?.doc?.href && this.#docs.available
-          ? Dom.el('button', { text: 'Documentation', on: { click: () => this.#docs.open(only) } })
-          : null,
-      ),
-      Dom.el(
-        'fieldset',
-        {},
-        Dom.el('legend', { text: 'Focus on neighbourhood' }),
-        Dom.el(
-          'div',
-          { class: 'row-actions' },
-          sel(
-            [['', 'enabled relations'], ...kinds.map((k) => [k, k])],
-            this.#focus.relations,
-            (v) => {
-              this.#focus.relations = v;
-            },
-          ),
-          sel(
-            [
-              ['both', 'both ways'],
-              ['out', 'outgoing'],
-              ['in', 'incoming'],
-            ],
-            this.#focus.direction,
-            (v) => {
-              this.#focus.direction = v;
-            },
-          ),
-          sel(
-            [1, 2, 3, 4].map((n) => [String(n), `${n} hop${n > 1 ? 's' : ''}`]),
-            this.#focus.hops,
-            (v) => {
-              this.#focus.hops = Number(v);
-            },
-          ),
-          Dom.el('button', { text: 'Focus', on: { click: focus } }),
-        ),
-      ),
-    );
-  }
-
-  /**
-   * Build the controls that override, for this entity alone, which relation
-   * kinds and which member access levels follow the global settings.
+   * Say what is overridden for this entity alone: relation kinds and member
+   * access levels that differ from what it would inherit.
    *
    * @param {Entity} entity The entity.
-   * @return {HTMLElement} The controls.
+   * @return {?HTMLElement} The summary, or null when nothing is overridden.
    */
   #overrides(entity) {
     const graph = this.store.graph;
     const recipe = this.store.recipe;
-    const stateOf = (what, key) => {
+    const describe = (what, label) => {
       const at = EntityOverrideCommand.find(recipe, what, entity.qname);
-      const rule = at >= 0 ? recipe.rules[at] : null;
-      if (rule?.show.includes(key)) return 'show';
-      if (rule?.hide.includes(key)) return 'hide';
-      return 'inherit';
+      if (at < 0) return null;
+      const rule = recipe.rules[at];
+      const name = (k) => (what === 'relations' ? (graph.relationKinds[k]?.label ?? k) : k);
+      const parts = [...rule.show.map((k) => `${name(k)} shown`), ...rule.hide.map((k) => `${name(k)} hidden`)];
+      return parts.length ? Dom.el('li', { text: `${label}: ${parts.join(', ')}` }) : null;
     };
-    const row = (what, key, label) =>
-      Dom.el(
-        'label',
-        { class: 'override-row' },
-        Dom.el('span', { text: label }),
-        Dom.el(
-          'select',
-          {
-            attrs: { 'aria-label': `${label} for ${entity.name}` },
-            on: {
-              change: (e) =>
-                this.bus.execute(new EntityOverrideCommand(what, entity.qname, key, e.target.value)),
-            },
-          },
-          ...[
-            [
-              'inherit',
-              `Inherit (${
-                EntityOverrideCommand.effective(recipe, graph, entity, what, key, false)
-                  ? 'shown'
-                  : 'hidden'
-              })`,
-            ],
-            ['show', 'Show'],
-            ['hide', 'Hide'],
-          ].map(([value, text]) =>
-            Dom.el('option', { value, text, selected: value === stateOf(what, key) }),
-          ),
-        ),
-      );
-    const kinds = [...new Set(graph.relations.map((r) => r.kind))].sort();
-    const hasMembers = graph.descendantsOf(entity).some((d) => d.access);
+    const items = [describe('relations', 'Relations'), describe('access', 'Members')].filter(Boolean);
+    if (items.length === 0) return null;
     return Dom.el(
       'div',
       { class: 'overrides' },
-      Dom.el(
-        'fieldset',
-        {},
-        Dom.el('legend', { text: 'Relations for this entity' }),
-        Dom.el('p', {
-          class: 'muted',
-          text: 'Applies to relations to or from it, or anything inside it.',
-        }),
-        ...kinds.map((k) => row('relations', k, graph.relationKinds[k]?.label ?? k)),
-      ),
-      hasMembers
-        ? Dom.el(
-            'fieldset',
-            {},
-            Dom.el('legend', { text: 'Members shown' }),
-            Dom.el('p', { class: 'muted', text: 'Applies to the members inside it.' }),
-            ...['public', 'protected', 'private'].map((level) => row('access', level, level)),
-          )
-        : null,
+      Dom.el('h4', { text: 'Overridden here' }),
+      Dom.el('ul', { class: 'links' }, ...items),
     );
+  }
+
+  /**
+   * A quiet line saying where the actions are.
+   *
+   * @param {string} text The text.
+   * @return {HTMLElement} The line.
+   */
+  static #hint(text) {
+    return Dom.el('p', { class: 'muted hint', text });
+  }
+
+  /**
+   * A link to an entity: following it reveals and selects the entity.
+   *
+   * @param {Entity} entity The entity.
+   * @return {HTMLAnchorElement} The link.
+   */
+  #link(entity) {
+    return Dom.el('a', {
+      href: '#',
+      text: entity.qname,
+      on: {
+        click: (e) => {
+          e.preventDefault();
+          this.#go(entity.id);
+        },
+      },
+    });
   }
 
   /**

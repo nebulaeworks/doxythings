@@ -18,6 +18,8 @@ import { Toolbar } from '../ui/Toolbar.js';
 import { TreeView } from '../ui/TreeView.js';
 import { ViewService } from './ViewService.js';
 import { UmlNotation } from '../notation/UmlNotation.js';
+import { RecipeSimplifier } from '../derive/RecipeSimplifier.js';
+import { AutoSection } from '../ui/AutoSection.js';
 import { UrlSync } from './UrlSync.js';
 import { Toast } from '../ui/Toast.js';
 
@@ -54,7 +56,9 @@ export class App {
       return;
     }
     const config = this.#window.DOXYTHINGS_CONFIG ?? {};
-    const store = new Store(graph, UrlSync.read(this.#window) ?? Recipe.empty());
+    // A link can hold steps that change nothing; the view is the same without them.
+    const linked = UrlSync.read(this.#window);
+    const store = new Store(graph, linked ? new RecipeSimplifier().simplify(linked, graph) : Recipe.empty());
     const bus = new CommandBus(store);
     const views = new ViewService(store);
     const get = (id) => doc.getElementById(id);
@@ -101,7 +105,9 @@ export class App {
         notation,
         reduceMotion ? 0 : 450,
       );
-    const canvas = new Canvas(get('canvas'), store, bus, views, engine, makeRenderer, menu);
+    const toast = new Toast(doc);
+    const say = (text) => toast.show(text);
+    const canvas = new Canvas(get('canvas'), store, bus, views, engine, makeRenderer, menu, say);
     const toggleSidebar = () => get('main').classList.toggle('sidebar-hidden');
 
     const components = [
@@ -116,8 +122,9 @@ export class App {
       new Legend(get('legend'), store, bus),
     ];
     for (const c of components) c.mount();
+    new AutoSection(get('selected-section'), () => store.selection.ids.length === 0).start(store);
+    new AutoSection(get('excluded-section'), () => !store.recipe.rules.some((r) => r.op === 'exclude')).start(store);
 
-    const toast = new Toast(doc);
     if (UrlSync.present(this.#window) && UrlSync.read(this.#window) === null)
       toast.show('The link’s view could not be read, so the default view is shown.');
     new UrlSync(this.#window, store, bus, (text) => toast.show(text)).start();
