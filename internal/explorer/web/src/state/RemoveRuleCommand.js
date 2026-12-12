@@ -26,4 +26,13 @@ export class RemoveRuleCommand extends RecipeCommand {
   change(recipe) {
     return recipe.withoutRule(this.#index);
   }
+
+  /**
+   * The recipe is kept exactly as asked for.
+   *
+   * @return {boolean} False.
+   */
+  get simplifies() {
+    return false;
+  }
 }

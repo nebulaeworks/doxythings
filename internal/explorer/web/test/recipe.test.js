@@ -20,7 +20,9 @@ test('recipes are immutable and changes make new recipes', () => {
     'use strict';
     r1.rules.push(exclude('b'));
   }, TypeError);
-  assert.equal(r1.withRule(exclude('a')), r1, 'a rule already present is not added twice');
+  assert.equal(r1.withRule(exclude('a')), r1, 'a rule already last is not added twice');
+  const moved = r1.withRule(exclude('b')).withRule(exclude('a'));
+  assert.deepEqual(moved.rules.map((r) => r.match.toJSON().qname), ['b', 'a'], 'an earlier one moves to the end');
   assert.equal(r1.withoutRule(0).rules.length, 0);
   assert.deepEqual(r0.withSettings({ minWeight: 3 }).settings.minWeight, 3);
   assert.equal(r0.settings.minWeight, 1);

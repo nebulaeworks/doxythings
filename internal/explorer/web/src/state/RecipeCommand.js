@@ -1,4 +1,5 @@
 import { Command } from './Command.js';
+import { RecipeSimplifier } from '../derive/RecipeSimplifier.js';
 
 /**
  * A command that changes the recipe. It computes the new recipe from the old
@@ -6,6 +7,9 @@ import { Command } from './Command.js';
  * be undone.
  */
 export class RecipeCommand extends Command {
+  /** Drops rules a change makes redundant. @type {RecipeSimplifier} */
+  static #simplifier = new RecipeSimplifier();
+
   /**
    * Create a recipe command.
    */
@@ -26,6 +30,17 @@ export class RecipeCommand extends Command {
   }
 
   /**
+   * Whether rules this change makes redundant are dropped afterwards. A
+   * command that puts in exactly the recipe the user asked for, such as
+   * removing one rule, says no.
+   *
+   * @return {boolean} True to simplify.
+   */
+  get simplifies() {
+    return true;
+  }
+
+  /**
    * Replace the recipe, remembering the old one for undo.
    *
    * @param {Store} store The state to change.
@@ -33,7 +48,8 @@ export class RecipeCommand extends Command {
    */
   execute(store, undo) {
     const before = store.recipe;
-    const after = this.change(before, store.graph);
+    let after = this.change(before, store.graph);
+    if (this.simplifies) after = RecipeCommand.#simplifier.simplify(before, after, store.graph);
     if (after.equals(before)) return;
     undo.record(before);
     store.setRecipe(after);

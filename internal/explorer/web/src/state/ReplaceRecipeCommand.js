@@ -25,4 +25,13 @@ export class ReplaceRecipeCommand extends RecipeCommand {
   change() {
     return this.#recipe;
   }
+
+  /**
+   * The recipe is kept exactly as asked for.
+   *
+   * @return {boolean} False.
+   */
+  get simplifies() {
+    return false;
+  }
 }

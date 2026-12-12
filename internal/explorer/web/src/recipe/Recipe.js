@@ -43,15 +43,18 @@ export class Recipe {
   }
 
   /**
-   * The recipe with a rule added at the end. A rule already present is not
-   * added twice.
+   * The recipe with a rule added at the end. A rule already present moves
+   * to the end instead of appearing twice, since later rules win; when it is
+   * already last, nothing changes.
    *
    * @param {Rule} rule The rule.
    * @return {Recipe} A new recipe.
    */
   withRule(rule) {
-    if (this.rules.some((r) => r.equals(rule))) return this;
-    return new Recipe([...this.rules, rule], this.settings);
+    const last = this.rules[this.rules.length - 1];
+    if (last !== undefined && last.equals(rule)) return this;
+    // Later rules win, so a rule given again moves to the end.
+    return new Recipe([...this.rules.filter((r) => !r.equals(rule)), rule], this.settings);
   }
 
   /**
