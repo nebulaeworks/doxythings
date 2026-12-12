@@ -65,51 +65,63 @@
   "relationKinds": {
     "borrows": {
       "category": "ownership",
-      "label": "borrows"
+      "label": "borrows",
+      "inverse": "borrowed by"
     },
     "calls": {
       "category": "behaviour",
-      "label": "calls"
+      "label": "calls",
+      "inverse": "called by"
     },
     "creates": {
       "category": "ownership",
-      "label": "creates"
+      "label": "creates",
+      "inverse": "created by"
     },
     "includes": {
       "category": "structure",
-      "label": "includes"
+      "label": "includes",
+      "inverse": "included by"
     },
     "inherits": {
       "category": "structure",
-      "label": "inherits"
+      "label": "inherits",
+      "inverse": "inherited by"
     },
     "instantiates": {
       "category": "structure",
-      "label": "instantiates"
+      "label": "instantiates",
+      "inverse": "instantiated by"
     },
     "owns": {
       "category": "ownership",
-      "label": "owns"
+      "label": "owns",
+      "inverse": "owned by"
     },
     "reads": {
       "category": "data",
-      "label": "reads"
+      "label": "reads",
+      "inverse": "read by"
     },
     "throws": {
       "category": "behaviour",
-      "label": "throws"
+      "label": "throws",
+      "inverse": "thrown by"
     },
     "transfers": {
       "category": "ownership",
-      "label": "transfers"
+      "label": "transfers",
+      "inverse": "transferred by"
     },
     "uses-type": {
       "category": "structure",
-      "label": "uses type"
+      "label": "uses type",
+      "inverse": "type used by"
     },
     "writes": {
       "category": "data",
-      "label": "writes"
+      "label": "writes",
+      "inverse": "written by"
     }
   },
   "entities": [
@@ -121,7 +133,7 @@
       "loc": {
         "file": "fixture.cpp",
         "line": 7,
-        "endLine": 89
+        "endLine": 112
       }
     },
     {
@@ -189,7 +201,13 @@
         "line": 37,
         "endLine": 37
       },
-      "sig": "void (std::unique_ptr\u003cShape\u003e)"
+      "sig": "void (std::unique_ptr\u003cShape\u003e)",
+      "params": [
+        {
+          "name": "shape",
+          "type": "std::unique_ptr\u003cShape\u003e"
+        }
+      ]
     },
     {
       "id": "f:_ZN6shapes6Canvas4bindERNS_5ShapeE",
@@ -203,7 +221,13 @@
         "line": 40,
         "endLine": 40
       },
-      "sig": "void (Shape \u0026)"
+      "sig": "void (Shape \u0026)",
+      "params": [
+        {
+          "name": "s",
+          "type": "Shape \u0026"
+        }
+      ]
     },
     {
       "id": "v:shapes::Canvas::bound_",
@@ -245,7 +269,13 @@
         "line": 39,
         "endLine": 39
       },
-      "sig": "void (Circle *)"
+      "sig": "void (Circle *)",
+      "params": [
+        {
+          "name": "c",
+          "type": "Circle *"
+        }
+      ]
     },
     {
       "id": "f:_ZN6shapes6Canvas8setLabelESt10shared_ptrINS_5LabelEE",
@@ -259,7 +289,13 @@
         "line": 38,
         "endLine": 38
       },
-      "sig": "void (std::shared_ptr\u003cLabel\u003e)"
+      "sig": "void (std::shared_ptr\u003cLabel\u003e)",
+      "params": [
+        {
+          "name": "label",
+          "type": "std::shared_ptr\u003cLabel\u003e"
+        }
+      ]
     },
     {
       "id": "v:shapes::Canvas::shapes_",
@@ -344,7 +380,13 @@
         "line": 18,
         "endLine": 18
       },
-      "sig": "void (double)"
+      "sig": "void (double)",
+      "params": [
+        {
+          "name": "r",
+          "type": "double"
+        }
+      ]
     },
     {
       "id": "f:_ZNK6shapes6Circle4areaEv",
@@ -375,7 +417,13 @@
         "line": 20,
         "endLine": 20
       },
-      "sig": "void (double)"
+      "sig": "void (double)",
+      "params": [
+        {
+          "name": "by",
+          "type": "double"
+        }
+      ]
     },
     {
       "id": "v:shapes::Circle::radius_",
@@ -415,7 +463,13 @@
         "line": 28,
         "endLine": 28
       },
-      "sig": "void (std::string)"
+      "sig": "void (std::string)",
+      "params": [
+        {
+          "name": "text",
+          "type": "std::string"
+        }
+      ]
     },
     {
       "id": "f:_ZNK6shapes5Label4textB5cxx11Ev",
@@ -458,6 +512,9 @@
         "file": "fixture.cpp",
         "line": 10,
         "endLine": 14
+      },
+      "doc": {
+        "brief": "Anything that can report an area."
       },
       "attrs": {
         "abstract": true
@@ -508,8 +565,8 @@
       "parent": "c:shapes",
       "loc": {
         "file": "fixture.cpp",
-        "line": 80,
-        "endLine": 87
+        "line": 103,
+        "endLine": 110
       },
       "sig": "double ()"
     },
@@ -521,8 +578,8 @@
       "parent": "c:shapes",
       "loc": {
         "file": "fixture.cpp",
-        "line": 78,
-        "endLine": 78
+        "line": 101,
+        "endLine": 101
       },
       "sig": "int ()",
       "tags": [
@@ -540,7 +597,13 @@
         "line": 60,
         "endLine": 63
       },
-      "sig": "std::unique_ptr\u003cShape\u003e (double)"
+      "sig": "std::unique_ptr\u003cShape\u003e (double)",
+      "params": [
+        {
+          "name": "r",
+          "type": "double"
+        }
+      ]
     },
     {
       "id": "f:_ZN6shapes6renderERNS_6CanvasENS_5LabelE",
@@ -550,10 +613,49 @@
       "parent": "c:shapes",
       "loc": {
         "file": "fixture.cpp",
-        "line": 65,
-        "endLine": 68
+        "line": 82,
+        "endLine": 85
       },
-      "sig": "double (Canvas \u0026, Label)"
+      "doc": {
+        "brief": "Draws a canvas with its label and reports the area covered.",
+        "details": "Adds a unit circle first, so the result is never zero:\n\n```\ndouble a = render(canvas, Label{\"x\"});\n```",
+        "params": [
+          {
+            "name": "canvas",
+            "text": "The canvas to draw on.",
+            "dir": "in,out"
+          },
+          {
+            "name": "label",
+            "text": "The caption, copied."
+          }
+        ],
+        "returns": "The total area, plus the label's length.",
+        "throws": [
+          {
+            "type": "std::bad_alloc",
+            "text": "When the circle cannot be made."
+          }
+        ],
+        "notes": [
+          {
+            "kind": "note",
+            "text": "Counts every call in `counter`."
+          }
+        ],
+        "internal": "The circle is made fresh each time; caching it would save an allocation."
+      },
+      "sig": "double (Canvas \u0026, Label)",
+      "params": [
+        {
+          "name": "canvas",
+          "type": "Canvas \u0026"
+        },
+        {
+          "name": "label",
+          "type": "Label"
+        }
+      ]
     },
     {
       "id": "t:shapes::twice|T (T)",
@@ -563,10 +665,32 @@
       "parent": "c:shapes",
       "loc": {
         "file": "fixture.cpp",
-        "line": 71,
-        "endLine": 73
+        "line": 94,
+        "endLine": 96
+      },
+      "doc": {
+        "brief": "Doubles a value.",
+        "params": [
+          {
+            "name": "value",
+            "text": "The value."
+          }
+        ],
+        "tparams": [
+          {
+            "name": "T",
+            "text": "Anything with a `+`."
+          }
+        ],
+        "returns": "`value` + `value`."
       },
       "sig": "T (T)",
+      "params": [
+        {
+          "name": "value",
+          "type": "T"
+        }
+      ],
       "attrs": {
         "template": true
       }
@@ -689,7 +813,7 @@
       "sites": [
         {
           "file": "fixture.cpp",
-          "line": 81
+          "line": 104
         }
       ]
     },
@@ -705,7 +829,7 @@
       "sites": [
         {
           "file": "fixture.cpp",
-          "line": 81
+          "line": 104
         }
       ]
     },
@@ -721,7 +845,7 @@
       "sites": [
         {
           "file": "fixture.cpp",
-          "line": 82
+          "line": 105
         }
       ]
     },
@@ -737,7 +861,7 @@
       "sites": [
         {
           "file": "fixture.cpp",
-          "line": 82
+          "line": 105
         }
       ]
     },
@@ -753,7 +877,7 @@
       "sites": [
         {
           "file": "fixture.cpp",
-          "line": 86
+          "line": 109
         }
       ]
     },
@@ -766,7 +890,7 @@
       "sites": [
         {
           "file": "fixture.cpp",
-          "line": 84
+          "line": 107
         }
       ]
     },
@@ -779,7 +903,7 @@
       "sites": [
         {
           "file": "fixture.cpp",
-          "line": 83
+          "line": 106
         }
       ]
     },
@@ -792,7 +916,7 @@
       "sites": [
         {
           "file": "fixture.cpp",
-          "line": 86
+          "line": 109
         }
       ]
     },
@@ -805,7 +929,7 @@
       "sites": [
         {
           "file": "fixture.cpp",
-          "line": 86
+          "line": 109
         }
       ]
     },
@@ -1058,7 +1182,7 @@
       "sites": [
         {
           "file": "fixture.cpp",
-          "line": 65
+          "line": 82
         }
       ]
     },
@@ -1074,7 +1198,7 @@
       "sites": [
         {
           "file": "fixture.cpp",
-          "line": 65
+          "line": 82
         }
       ]
     },
@@ -1091,7 +1215,7 @@
       "sites": [
         {
           "file": "fixture.cpp",
-          "line": 65
+          "line": 82
         }
       ]
     },
@@ -1107,7 +1231,7 @@
       "sites": [
         {
           "file": "fixture.cpp",
-          "line": 65
+          "line": 82
         }
       ]
     },
@@ -1120,7 +1244,7 @@
       "sites": [
         {
           "file": "fixture.cpp",
-          "line": 66
+          "line": 83
         }
       ]
     },
@@ -1133,7 +1257,7 @@
       "sites": [
         {
           "file": "fixture.cpp",
-          "line": 66
+          "line": 83
         }
       ]
     },
@@ -1146,7 +1270,7 @@
       "sites": [
         {
           "file": "fixture.cpp",
-          "line": 67
+          "line": 84
         }
       ]
     },
@@ -1159,7 +1283,7 @@
       "sites": [
         {
           "file": "fixture.cpp",
-          "line": 67
+          "line": 84
         }
       ]
     },
@@ -1172,7 +1296,7 @@
       "sites": [
         {
           "file": "fixture.cpp",
-          "line": 67
+          "line": 84
         }
       ]
     },

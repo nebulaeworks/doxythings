@@ -159,6 +159,7 @@ func (x *extractor) declare(n *Node, key, kind, name string, sc scopeFrame, attr
 		e.Linkage = "internal"
 	}
 	e.Sig = sig
+	e.Doc = docOf(n)
 	if n.Loc != nil && n.Loc.SpellingLoc != nil {
 		e.Tags = []string{"generated"} // its name comes from a macro, as Catch2's test cases do
 	}
@@ -460,6 +461,16 @@ func (x *extractor) function(n *Node, sc scopeFrame, forceKey string, cert strin
 		x.signature(n, key, sc.qname, kind)
 	}
 	x.ids[n.ID] = key
+	// A declaration and its definition may each carry the comment or the
+	// parameter names; the builder keeps the fullest.
+	note := docNote{Key: key, Doc: docOf(n), Params: paramsOf(n)}
+	if site, ok := x.path(n.Pos); ok {
+		note.File = site.File
+	}
+	for _, c := range n.Inner {
+		note.Body = note.Body || (c != nil && c.Kind == "CompoundStmt")
+	}
+	x.res.Notes = append(x.res.Notes, note)
 	for _, c := range n.Inner {
 		if c != nil && (c.Kind == "CompoundStmt" || c.Kind == "CXXCtorInitializer") {
 			x.jobs = append(x.jobs, bodyJob{node: n, key: key, cert: cert, scope: sc.qname})

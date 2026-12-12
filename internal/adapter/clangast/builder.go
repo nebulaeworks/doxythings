@@ -74,6 +74,170 @@ type tuResult struct {
 	Pending []pending
 	/** Unresolved lists the positions of calls clang could not resolve. */
 	Unresolved []string
+	/** Notes are the comments and parameter names of function declarations. */
+	Notes []docNote
+}
+
+/**
+ * docNote is what one declaration of a function says about it: its comment
+ * and its parameter names. A function declared in a header and defined in a
+ * source file gets one note from each.
+ */
+type docNote struct {
+	/** Key is the function's entity key. */
+	Key string
+	/** Doc is the declaration's documentation, or nil. */
+	Doc *graph.Doc
+	/** Params are the declaration's parameters. */
+	Params []graph.Param
+	/** File is the file the declaration is in, or "". */
+	File string
+	/** Body is set when the declaration is a definition with a body. */
+	Body bool
+}
+
+/**
+ * docWeight measures how much a piece of documentation says, to keep the
+ * fullest of several.
+ *
+ * @param d The documentation, or nil.
+ * @return A size; 0 for nil.
+ */
+func docWeight(d *graph.Doc) int {
+	if d == nil {
+		return 0
+	}
+	w := len(d.Brief) + len(d.Details) + len(d.Returns)
+	for _, p := range d.Params {
+		w += len(p.Text) + 1
+	}
+	for _, p := range d.TParams {
+		w += len(p.Text) + 1
+	}
+	for _, t := range d.Throws {
+		w += len(t.Text) + len(t.Type) + 1
+	}
+	for _, n := range d.Notes {
+		w += len(n.Text) + 1
+	}
+	return w
+}
+
+/**
+ * named counts the parameters that have names.
+ *
+ * @param ps The parameters.
+ * @return How many are named.
+ */
+func named(ps []graph.Param) int {
+	n := 0
+	for _, p := range ps {
+		if p.Name != "" {
+			n++
+		}
+	}
+	return n
+}
+
+/**
+ * applyNotes merges the notes of one function into its entity. The
+ * declarations' comments describe the function: the fullest wins. The
+ * comment on a definition in another file, such as a source file for a
+ * header's declaration, is about the implementation and becomes an
+ * implementation note, unless nothing else documents the function, when it
+ * is the description, as Doxygen treats it. Parameters with more names win.
+ * Ties go to the text that sorts first, so the result does not depend on the
+ * order the translation units finished in.
+ *
+ * @param e The entity.
+ * @param notes Its notes.
+ */
+func applyNotes(e *graph.Entity, notes []docNote) {
+	declFile := ""
+	if e.Loc != nil {
+		declFile = e.Loc.File
+	}
+	isImpl := func(n docNote) bool { return n.Body && n.File != "" && declFile != "" && n.File != declFile }
+	better := func(a, b *graph.Doc) bool {
+		wa, wb := docWeight(a), docWeight(b)
+		return wa > wb || (wa == wb && wa > 0 && a.Brief < b.Brief)
+	}
+	public := e.Doc
+	var impl []*graph.Doc
+	for _, n := range notes {
+		switch {
+		case n.Doc == nil:
+		case isImpl(n):
+			impl = append(impl, n.Doc)
+		case better(n.Doc, public):
+			public = n.Doc
+		}
+	}
+	sort.Slice(impl, func(i, j int) bool { return better(impl[i], impl[j]) })
+	if docWeight(public) == 0 && len(impl) > 0 {
+		// Nothing describes the function but its definition, so that is its description.
+		public, impl = impl[0], impl[1:]
+	}
+	var internal []string
+	seen := map[string]bool{}
+	add := func(t string) {
+		if t != "" && !seen[t] {
+			seen[t] = true
+			internal = append(internal, t)
+		}
+	}
+	if public != nil {
+		add(public.Internal)
+	}
+	for _, n := range notes {
+		if n.Doc != nil && n.Doc != public && !isImpl(n) {
+			add(n.Doc.Internal)
+		}
+	}
+	for _, d := range impl {
+		add(docAsText(d))
+	}
+	if public != nil || len(internal) > 0 {
+		d := graph.Doc{}
+		if public != nil {
+			d = *public
+		}
+		if e.Doc != nil {
+			d.Href = e.Doc.Href
+		}
+		d.Internal = strings.Join(internal, "\n\n")
+		e.Doc = &d
+	}
+	e.Params = bestParams(e.Params, notes)
+}
+
+/**
+ * bestParams picks the parameter list with the most names among an
+ * entity's own and its declarations'. Ties go to the names that sort first.
+ *
+ * @param own The entity's parameters so far.
+ * @param notes The declarations' notes.
+ * @return The parameters to keep.
+ */
+func bestParams(own []graph.Param, notes []docNote) []graph.Param {
+	key := func(ps []graph.Param) string {
+		var sb strings.Builder
+		for _, p := range ps {
+			sb.WriteString(p.Name + ",")
+		}
+		return sb.String()
+	}
+	best := own
+	for _, n := range notes {
+		if len(n.Params) == 0 {
+			continue
+		}
+		a, b := named(n.Params), named(best)
+		if len(best) == 0 || a > b || (a == b && key(n.Params) < key(best)) {
+			best = n.Params
+		}
+	}
+	return best
 }
 
 /**
@@ -113,6 +277,8 @@ type Builder struct {
 	mu sync.Mutex
 	/** entities are the entities by key. */
 	entities map[string]*entityRec
+	/** notes are the function declarations' comments and parameter names, applied at the end. */
+	notes []docNote
 	/** rels are the accumulated relations. */
 	rels map[relKey]*relAccum
 	/** pend are the unresolved relations from every unit. */
@@ -161,6 +327,7 @@ func (b *Builder) Merge(tu *tuResult) {
 		b.addOcc(o)
 	}
 	b.pend = append(b.pend, tu.Pending...)
+	b.notes = append(b.notes, tu.Notes...)
 	for _, p := range tu.Unresolved {
 		b.unresolved[p] = true
 	}
@@ -270,6 +437,15 @@ func (b *Builder) Finish() (*graph.Graph, int) {
 			cert = graph.Exact
 		}
 		b.addOcc(occ{p.Use.Kind, p.From, to, cert, p.Use.Detail, p.Site, p.Col})
+	}
+	byKey := map[string][]docNote{}
+	for _, n := range b.notes {
+		byKey[n.Key] = append(byKey[n.Key], n)
+	}
+	for k, notes := range byKey {
+		if rec := b.entities[k]; rec != nil {
+			applyNotes(&rec.Entity, notes)
+		}
 	}
 	b.addOverrides()
 	b.markAbstract()

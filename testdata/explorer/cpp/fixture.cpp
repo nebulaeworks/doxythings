@@ -62,11 +62,34 @@ std::unique_ptr<Shape> makeCircle(double r) {
     return std::make_unique<Circle>(r);
 }
 
+/**
+ * Draws a canvas with its label and reports the area covered.
+ *
+ * Adds a unit circle first, so the result is never zero:
+ * @code
+ *   double a = render(canvas, Label{"x"});
+ * @endcode
+ *
+ * @param[in,out] canvas The canvas to draw on.
+ * @param label The caption, copied.
+ * @return The total area, plus the label's length.
+ * @throws std::bad_alloc When the circle cannot be made.
+ * @note Counts every call in @c counter.
+ * @internal
+ * The circle is made fresh each time;
+ * caching it would save an allocation.
+ */
 double render(Canvas& canvas, Label label) {
     canvas.add(makeCircle(1.0));
     return canvas.total() + static_cast<double>(counter) + label.text().size();
 }
 
+/**
+ * Doubles a value.
+ * @tparam T Anything with a `+`.
+ * @param value The value.
+ * @return @c value + @c value.
+ */
 template <typename T>
 T twice(T value) {
     return value + value;

@@ -65,8 +65,10 @@ type EntityKind struct {
 type RelationKind struct {
 	/** Category is structure, behaviour, ownership or data. */
 	Category string `json:"category"`
-	/** Label is the kind's display name. */
+	/** Label is the kind's display name, read from source to target, such as "calls". */
 	Label string `json:"label"`
+	/** Inverse is the name read from target to source, such as "called by". */
+	Inverse string `json:"inverse,omitempty"`
 }
 
 /**
@@ -89,6 +91,69 @@ type Doc struct {
 	Brief string `json:"brief,omitempty"`
 	/** Href is the documentation page, relative to the Doxygen output. */
 	Href string `json:"href,omitempty"`
+	/**
+	 * Details is the rest of the description: paragraphs separated by blank
+	 * lines, `inline code` in backticks and code blocks fenced with ```.
+	 */
+	Details string `json:"details,omitempty"`
+	/** Params describes the parameters, by name, in the order documented. */
+	Params []ParamDoc `json:"params,omitempty"`
+	/** TParams describes the template parameters, by name. */
+	TParams []ParamDoc `json:"tparams,omitempty"`
+	/** Returns describes the return value. */
+	Returns string `json:"returns,omitempty"`
+	/** Throws lists the exceptions documented as thrown. */
+	Throws []ThrowDoc `json:"throws,omitempty"`
+	/** Notes are the other documented sections, such as notes and warnings. */
+	Notes []NoteDoc `json:"notes,omitempty"`
+	/**
+	 * Internal holds implementation notes: text marked internal, and comments
+	 * on an implementation kept apart from the declaration, such as on a
+	 * function's definition in a source file. Same markup as Details.
+	 */
+	Internal string `json:"internal,omitempty"`
+}
+
+/**
+ * ParamDoc is the documentation of one parameter.
+ */
+type ParamDoc struct {
+	/** Name is the parameter's name. */
+	Name string `json:"name"`
+	/** Text describes it, in the same markup as Doc.Details. */
+	Text string `json:"text,omitempty"`
+	/** Dir is "in", "out" or "in,out" when the documentation says. */
+	Dir string `json:"dir,omitempty"`
+}
+
+/**
+ * ThrowDoc is the documentation of one exception a function throws.
+ */
+type ThrowDoc struct {
+	/** Type is the exception type, as written. */
+	Type string `json:"type,omitempty"`
+	/** Text says when it is thrown. */
+	Text string `json:"text,omitempty"`
+}
+
+/**
+ * NoteDoc is one other documented section of an entity.
+ */
+type NoteDoc struct {
+	/** Kind is the command that starts it, such as "note", "warning" or "pre". */
+	Kind string `json:"kind"`
+	/** Text is its content, in the same markup as Doc.Details. */
+	Text string `json:"text"`
+}
+
+/**
+ * Param is one parameter of a function.
+ */
+type Param struct {
+	/** Name is the parameter's name, or "" when it has none. */
+	Name string `json:"name,omitempty"`
+	/** Type is its type, as written. */
+	Type string `json:"type"`
 }
 
 /**
@@ -119,6 +184,8 @@ type Entity struct {
 	 * such as "double (int) const", or a variable's, such as "std::size_t".
 	 */
 	Sig string `json:"sig,omitempty"`
+	/** Params are a function's parameters, in order. */
+	Params []Param `json:"params,omitempty"`
 	/** Tags are free labels such as "public-api" or "test". */
 	Tags []string `json:"tags,omitempty"`
 	/** Attrs are boolean properties such as virtual, static or template. */
@@ -187,18 +254,18 @@ type Graph struct {
  */
 func CoreRelationKinds() map[string]RelationKind {
 	return map[string]RelationKind{
-		"inherits":     {"structure", "inherits"},
-		"includes":     {"structure", "includes"},
-		"uses-type":    {"structure", "uses type"},
-		"instantiates": {"structure", "instantiates"},
-		"calls":        {"behaviour", "calls"},
-		"throws":       {"behaviour", "throws"},
-		"reads":        {"data", "reads"},
-		"writes":       {"data", "writes"},
-		"owns":         {"ownership", "owns"},
-		"borrows":      {"ownership", "borrows"},
-		"creates":      {"ownership", "creates"},
-		"transfers":    {"ownership", "transfers"},
+		"inherits":     {"structure", "inherits", "inherited by"},
+		"includes":     {"structure", "includes", "included by"},
+		"uses-type":    {"structure", "uses type", "type used by"},
+		"instantiates": {"structure", "instantiates", "instantiated by"},
+		"calls":        {"behaviour", "calls", "called by"},
+		"throws":       {"behaviour", "throws", "thrown by"},
+		"reads":        {"data", "reads", "read by"},
+		"writes":       {"data", "writes", "written by"},
+		"owns":         {"ownership", "owns", "owned by"},
+		"borrows":      {"ownership", "borrows", "borrowed by"},
+		"creates":      {"ownership", "creates", "created by"},
+		"transfers":    {"ownership", "transfers", "transferred by"},
 	}
 }
 

@@ -186,6 +186,41 @@ func TestFixtureEntities(t *testing.T) {
 			t.Errorf("%s: sig = %q, want %q", q, got, want)
 		}
 	}
+	render := by["shapes::render"]
+	if got := render.Params; len(got) != 2 || got[0].Name != "canvas" || got[0].Type != "Canvas &" || got[1].Name != "label" {
+		t.Errorf("render params = %+v", got)
+	}
+	if d := render.Doc; d == nil {
+		t.Errorf("render has no documentation")
+	} else {
+		if d.Brief != "Draws a canvas with its label and reports the area covered." {
+			t.Errorf("brief = %q", d.Brief)
+		}
+		if !strings.Contains(d.Details, "never zero") || !strings.Contains(d.Details, "```\n") {
+			t.Errorf("details = %q", d.Details)
+		}
+		if len(d.Params) != 2 || d.Params[0].Name != "canvas" || d.Params[0].Dir != "in,out" || d.Params[1].Dir != "" {
+			t.Errorf("param docs = %+v", d.Params)
+		}
+		if d.Returns != "The total area, plus the label's length." {
+			t.Errorf("returns = %q", d.Returns)
+		}
+		if len(d.Throws) != 1 || d.Throws[0].Type != "std::bad_alloc" {
+			t.Errorf("throws = %+v", d.Throws)
+		}
+		if len(d.Notes) != 1 || d.Notes[0].Kind != "note" || d.Notes[0].Text != "Counts every call in `counter`." {
+			t.Errorf("notes = %+v", d.Notes)
+		}
+		if d.Internal != "The circle is made fresh each time; caching it would save an allocation." {
+			t.Errorf("internal = %q", d.Internal)
+		}
+	}
+	if d := by["shapes::twice"].Doc; d == nil || len(d.TParams) != 1 || d.TParams[0].Name != "T" || d.Returns != "`value` + `value`." {
+		t.Errorf("twice doc = %+v", d)
+	}
+	if d := by["shapes::Shape"].Doc; d == nil || d.Brief != "Anything that can report an area." {
+		t.Errorf("Shape doc = %+v", d)
+	}
 	if by["shapes::Canvas::total"].Parent != "c:shapes::Canvas" {
 		t.Errorf("Canvas::total parent = %q", by["shapes::Canvas::total"].Parent)
 	}
@@ -207,5 +242,40 @@ func TestGeneratedEntities(t *testing.T) {
 		if want := e.QName == "shapes::generatedOne"; generated != want {
 			t.Errorf("%s: generated tag is %v, want %v", e.QName, generated, want)
 		}
+	}
+}
+
+/**
+ * TestApplyNotes checks how a function's declarations and definitions share
+ * out its documentation.
+ *
+ * @param t The test.
+ */
+func TestApplyNotes(t *testing.T) {
+	header := &graph.Doc{Brief: "Adds.", Params: []graph.ParamDoc{{Name: "a", Text: "First."}}}
+	source := &graph.Doc{Brief: "Uses the fast path.", Internal: "Avoids a copy."}
+	e := graph.Entity{Loc: &graph.Location{File: "f.h", Line: 1}, Doc: &graph.Doc{Href: "f.html"}}
+	applyNotes(&e, []docNote{
+		{Doc: source, File: "f.cpp", Body: true, Params: []graph.Param{{Name: "a", Type: "int"}}},
+		{Doc: header, File: "f.h", Params: []graph.Param{{Type: "int"}}},
+	})
+	if e.Doc.Brief != "Adds." || e.Doc.Href != "f.html" {
+		t.Errorf("the header describes the function and the link stays: %+v", e.Doc)
+	}
+	if e.Doc.Internal != "Uses the fast path.\n\nAvoids a copy." {
+		t.Errorf("the source file's comment is an implementation note: %q", e.Doc.Internal)
+	}
+	if len(e.Params) != 1 || e.Params[0].Name != "a" {
+		t.Errorf("the named parameters win: %+v", e.Params)
+	}
+	alone := graph.Entity{Loc: &graph.Location{File: "f.h", Line: 1}}
+	applyNotes(&alone, []docNote{{File: "f.h"}, {Doc: source, File: "f.cpp", Body: true}})
+	if alone.Doc == nil || alone.Doc.Brief != "Uses the fast path." || alone.Doc.Internal != "Avoids a copy." {
+		t.Errorf("with nothing else, the definition's comment is the description: %+v", alone.Doc)
+	}
+	inline := graph.Entity{Loc: &graph.Location{File: "f.h", Line: 1}}
+	applyNotes(&inline, []docNote{{Doc: header, File: "f.h", Body: true}})
+	if inline.Doc.Brief != "Adds." || inline.Doc.Internal != "" {
+		t.Errorf("a definition in the same file is the description: %+v", inline.Doc)
 	}
 }

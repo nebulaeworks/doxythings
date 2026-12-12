@@ -141,6 +141,19 @@ type Node struct {
 	/** Inner holds the node's children in source order. */
 	Inner []*Node `json:"inner"`
 
+	/** Text is the text of a documentation comment's text or verbatim line. */
+	Text string `json:"text"`
+	/** Param is the parameter a documentation comment's @param or @tparam names. */
+	Param string `json:"param"`
+	/** Direction is "in", "out" or "in,out" on a documented parameter. */
+	Direction string `json:"direction"`
+	/** Explicit marks a parameter direction written in the comment. */
+	Explicit bool `json:"explicit"`
+	/** Args are the words a documentation command takes, such as an exception type. */
+	Args []string `json:"args"`
+	/** RenderKind says how an inline documentation command shows its words. */
+	RenderKind string `json:"renderKind"`
+
 	/** Loc is the node's location. */
 	Loc *rawLoc `json:"loc"`
 	/** Range is the node's source range. */
