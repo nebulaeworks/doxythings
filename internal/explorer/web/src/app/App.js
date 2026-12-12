@@ -13,6 +13,7 @@ import { ContextMenu } from '../ui/ContextMenu.js';
 import { DocModal } from '../ui/DocModal.js';
 import { ExclusionList } from '../ui/ExclusionList.js';
 import { Legend } from '../ui/Legend.js';
+import { FilterPanel } from '../ui/FilterPanel.js';
 import { EntityPanel } from '../ui/EntityPanel.js';
 import { RecipePanel } from '../ui/RecipePanel.js';
 import { Toolbar } from '../ui/Toolbar.js';
@@ -113,16 +114,27 @@ export class App {
     const say = (text) => toast.show(text);
     const canvas = new Canvas(get('canvas'), store, bus, views, engine, makeRenderer, menu, say);
     const toggleSidebar = () => get('main').classList.toggle('sidebar-hidden');
+    const help = () => get('help').showModal();
 
     const components = [
       docs,
       menu,
       canvas,
-      new Toolbar(get('toolbar'), store, bus, canvas, toggleSidebar, engine, gestures),
+      new Toolbar(get('toolbar'), store, bus, {
+        canvas,
+        layouts: engine,
+        toggleSidebar,
+        filters: get('filter-ribbon'),
+        help,
+        share: () => this.#share(say),
+        gestures,
+        storage,
+      }),
       new TreeView(get('tree'), store, bus, views, menu),
       new EntityPanel(get('entity'), store, bus, views, docs, storage),
       new ExclusionList(get('excluded'), store, bus, get('excluded-summary')),
-      new RecipePanel(get('recipe'), store, bus, views),
+      new RecipePanel(get('recipe'), store, bus, views, get('recipe-summary')),
+      new FilterPanel(get('filters'), store, bus),
       new Legend(get('legend'), store, bus),
     ];
     for (const c of components) c.mount();
@@ -157,7 +169,6 @@ export class App {
       storage,
     ).start();
     new AutoSection(get('selected-section'), () => store.selection.ids.length === 0).start(store);
-    new AutoSection(get('excluded-section'), () => !store.recipe.rules.some((r) => r.op === 'exclude')).start(store);
 
     if (UrlSync.present(this.#window) && UrlSync.read(this.#window) === null)
       toast.show('The link’s view could not be read, so the default view is shown.');
@@ -165,16 +176,34 @@ export class App {
     this.#window
       .matchMedia('(prefers-color-scheme: dark)')
       .addEventListener('change', () => canvas.restyle());
-    doc.addEventListener('keydown', (e) => this.#shortcut(e, bus));
+    doc.addEventListener('keydown', (e) => this.#shortcut(e, bus, help));
   }
 
   /**
-   * Handle the keyboard shortcuts: undo, redo and clearing the selection.
+   * Copy the view's link, which holds its recipe, and say so. Where the
+   * clipboard cannot be written, the link is shown to copy by hand.
+   *
+   * @param {function(string): void} say Shows a short message.
+   */
+  async #share(say) {
+    const link = this.#window.location.href;
+    try {
+      await this.#window.navigator.clipboard.writeText(link);
+      say('Link to this view copied');
+    } catch {
+      this.#window.prompt('Copy this link:', link);
+    }
+  }
+
+  /**
+   * Handle the keyboard shortcuts: undo and redo (which move through the
+   * browser's history too), help, and clearing the selection.
    *
    * @param {KeyboardEvent} event The key event.
    * @param {CommandBus} bus Carries out commands.
+   * @param {function(): void} help Opens the help.
    */
-  #shortcut(event, bus) {
+  #shortcut(event, bus, help) {
     if (event.target.matches?.('input, textarea, select')) return;
     const mod = event.ctrlKey || event.metaKey;
     if (mod && event.key.toLowerCase() === 'z') {
@@ -184,6 +213,9 @@ export class App {
     } else if (mod && event.key.toLowerCase() === 'y') {
       event.preventDefault();
       bus.redo();
+    } else if (event.key === '?' && !mod) {
+      event.preventDefault();
+      help();
     } else if (event.key === 'Escape') {
       bus.execute(new SelectCommand(null));
     }

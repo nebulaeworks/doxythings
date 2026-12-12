@@ -1,44 +1,21 @@
 import { Component } from './Component.js';
 import { Dom } from './Dom.js';
 import { RelationSwatch } from './RelationSwatch.js';
-import { RelationStyle } from '../render/RelationStyle.js';
 
 /**
- * Explains what the picture's marks mean: the UML shapes of boxes, the
- * visibility marks, the number after a name and how each relation kind's
- * line is drawn.
+ * The help: what the picture's marks mean (the UML shapes of boxes, the
+ * visibility marks, the number after a name, faint lines) and how to move
+ * around. What each relation kind's line means is told where the kinds are
+ * chosen, in the FilterPanel.
  */
 export class Legend extends Component {
-  /** What each relation kind's line means, for the kinds UML has words for. @type {Object<string, string>} */
-  static MEANING = {
-    inherits: 'inherits from: UML generalisation, the triangle at the base',
-    instantiates: 'instantiates a template',
-    'uses-type': 'uses the type: a UML dependency',
-    includes: 'includes the file',
-    calls: 'calls',
-    throws: 'throws',
-    reads: 'reads',
-    writes: 'writes',
-    owns: 'owns: UML composition, the filled diamond at the owner',
-    borrows: 'refers to without owning: UML aggregation, the hollow diamond at the holder',
-    creates: 'creates',
-    transfers: 'hands ownership over',
-  };
-
   /**
-   * Draw the legend. It depends on the graph only, so it is drawn once.
+   * Draw the help. It does not change, so it is drawn once.
    */
   render() {
     Dom.clear(this.root);
-    const graph = this.store.graph;
-    const present = new Set(graph.relations.map((r) => r.kind));
-    const kinds = [
-      ...RelationStyle.kinds.filter((k) => present.has(k)),
-      ...[...present].filter((k) => !RelationStyle.kinds.includes(k)).sort(),
-    ];
     const row = (swatch, text) => Dom.el('li', {}, swatch, Dom.el('span', { text }));
     const text = (t) => Dom.el('span', { class: 'swatch count', text: t });
-    const label = (k) => graph.relationKinds[k]?.label ?? k;
     Dom.append(
       this.root,
       Dom.el('h4', { text: 'Boxes (UML)' }),
@@ -55,7 +32,10 @@ export class Legend extends Component {
       Dom.el(
         'ul',
         { class: 'legend' },
-        ...kinds.map((k) => row(RelationSwatch.of(graph, k), Legend.MEANING[k] ?? label(k))),
+        row(
+          Dom.el('span', { class: 'swatch' }, Dom.icon('filter')),
+          'Each relation kind has its own colour and dashes. The filter button in the toolbar lists them: tick the kinds to draw, and hover one to see what it means.',
+        ),
         row(Dom.el('span', { class: 'swatch line faint' }), 'Faint: not certain (through a template, or a possible override)'),
       ),
       Dom.el('h4', { text: 'Moving around' }),
@@ -64,8 +44,9 @@ export class Legend extends Component {
         { class: 'legend' },
         row(text('drag'), 'Drag anywhere on the picture to move it'),
         row(text('pinch'), 'Pinch on a trackpad, or Ctrl+scroll, to zoom around the pointer'),
+        row(text('back'), 'The browser’s Back and Forward (or Ctrl+Z and Ctrl+Shift+Z) step through the changes to the view'),
         row(text('scroll'), 'Set the mouse or trackpad switch in the toolbar: with a mouse the wheel zooms, with a trackpad two fingers move the picture. It sets itself the first time it can tell.'),
-        row(text('keys'), 'With the picture focused: arrow keys move it, + and − zoom, 0 fits it'),
+        row(text('keys'), 'With the picture focused: arrow keys move it, + and − zoom, 0 fits it. ? opens this help.'),
       ),
       Dom.el('h4', { text: 'Entity list' }),
       Dom.el(

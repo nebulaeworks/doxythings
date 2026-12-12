@@ -64,12 +64,11 @@ ul.tree, ul.tree ul { list-style: none; margin: 0; padding-left: 14px; } ul.tree
 .kind-scope { background: var(--node-scope); } .kind-callable { background: var(--node-callable); } .kind-variable { background: var(--node-variable); }
 
 h3 { margin: 4px 0 0; font-size: 16px; } h4 { margin: 12px 0 4px; font-size: 12px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); }
-.row-actions { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0; }
 fieldset { border: 1px solid var(--border); border-radius: 6px; margin: 8px 0; padding: 4px 8px 8px; } legend { color: var(--muted); font-size: 12px; }
 .chips { display: flex; flex-wrap: wrap; gap: 4px; margin: 6px 0; } .chip { border: 1px solid var(--border); border-radius: 99px; padding: 0 8px; font-size: 12px; }
 ul.links { margin: 0; padding-left: 16px; } ul.links li { overflow-wrap: anywhere; }
 ol.rules { margin: 8px 0; padding-left: 20px; } ol.rules li { margin: 2px 0; } ol.rules li.stale { opacity: .7; } ol.rules button { margin-left: 6px; padding: 0 6px; }
-.settings .group { display: flex; flex-wrap: wrap; gap: 2px 12px; align-items: center; margin: 2px 0; } .check { display: inline-flex; gap: 4px; align-items: center; } .settings input[type=number] { width: 4em; }
+.check { display: inline-flex; gap: 4px; align-items: center; }
 
 .menu-layer { position: fixed; inset: 0 auto auto 0; z-index: 20; width: 0; height: 0; }
 .menu { position: fixed; z-index: 20; min-width: 190px; max-height: calc(100vh - 16px); overflow-y: auto; overscroll-behavior: contain; display: flex; flex-direction: column; padding: 4px; background: var(--panel); border: 1px solid var(--border); border-radius: 8px; box-shadow: 0 6px 24px rgba(0, 0, 0, .25); }
@@ -206,3 +205,32 @@ details.fold > summary .icon-switch { margin-left: auto; text-transform: none; l
 .fold .group > .fold { margin: 4px 0; }
 .fold .group > .fold > summary { text-transform: none; letter-spacing: normal; font-weight: 500; color: var(--ink); overflow-wrap: anywhere; }
 .group-head { display: inline-flex; align-items: center; gap: 6px; }
+
+/* Toolbar tools: icon buttons; the filter button is marked when a filter is changed. */
+.toolbar .spacer { flex: 1; }
+.toolbar button.tool { position: relative; display: inline-flex; align-items: center; justify-content: center; width: 30px; height: 28px; padding: 0; }
+.toolbar button.tool[aria-expanded=true] { border-color: var(--accent); color: var(--accent); }
+.toolbar button.tool.changed::after { content: ''; position: absolute; top: 3px; right: 3px; width: 6px; height: 6px; border-radius: 50%; background: var(--accent); }
+
+/* The filter ribbon: a band under the toolbar that slides open and pushes the picture down. */
+.ribbon { display: grid; grid-template-rows: 0fr; background: var(--panel); transition: grid-template-rows .25s ease; }
+.ribbon.open { grid-template-rows: 1fr; }
+.ribbon .filter-groups { border-bottom: 1px solid var(--border); }
+.ribbon > * { min-height: 0; overflow: hidden; padding: 0; }
+.filter-groups { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 6px 14px; padding: 6px 16px 8px; }
+.filter-group { display: flex; flex-direction: column; gap: 2px; }
+.filter-group.divided { border-left: 1px solid var(--border); padding-left: 14px; }
+.filter-title { color: var(--muted); font-size: .78em; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; }
+.filter-items { display: grid; grid-template-rows: repeat(2, auto); grid-auto-flow: column; gap: 2px 12px; }
+.filter-items .check { cursor: pointer; white-space: nowrap; }
+.filter-items input[type=number] { width: 3.5em; padding: 0 4px; }
+.filter-end { margin-left: auto; align-self: center; }
+.toolbar button.tool[aria-expanded=true] { background: var(--hover); }
+@media (prefers-reduced-motion: reduce) { .ribbon { transition: none; } }
+
+/* Help: a dialog over the picture. */
+dialog.help { width: min(640px, 94vw); max-height: 86vh; padding: 0; border: 1px solid var(--border); border-radius: 10px; background: var(--panel); color: var(--ink); }
+dialog.help[open] { display: flex; flex-direction: column; }
+dialog.help header { display: flex; gap: 12px; align-items: center; justify-content: space-between; padding: 8px 14px; border-bottom: 1px solid var(--border); }
+dialog.help form { margin: 0; }
+dialog.help .help-body { overflow: auto; padding: 4px 16px 14px; }

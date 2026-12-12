@@ -55,6 +55,10 @@ const cyNodes = () => evaluate("document.querySelector('.surface')._cyreg.cy.nod
 const nodePoint = (label) => evaluate(`(() => { const cy = document.querySelector('.surface')._cyreg.cy; const n = cy.nodes().filter(x => x.data('label').startsWith(${JSON.stringify(label)})).first(); const r = document.querySelector('.surface').getBoundingClientRect(); const p = n.renderedPosition(); return { x: r.left + p.x, y: r.top + p.y }; })()`);
 const treeRow = (name) => evaluate(`(() => { const row = [...document.querySelectorAll('#tree .row')].find(r => r.querySelector('.name').textContent === ${JSON.stringify(name)}); row.scrollIntoView({ block: 'nearest' }); const b = row.getBoundingClientRect(); return { x: b.left + 60, y: b.top + b.height / 2 }; })()`);
 const rules = () => evaluate("[...document.querySelectorAll('#recipe ol.rules li span:first-child')].map(s => s.textContent)");
+const reset = () => evaluate("document.querySelector('#toolbar button.tool.home').click()");
+const key = (k, extra = {}) => evaluate(`document.body.dispatchEvent(new KeyboardEvent('keydown', { key: ${JSON.stringify(k)}, bubbles: true, ...${JSON.stringify(extra)} }))`);
+const undo = () => key('z', { ctrlKey: true });
+const redo = () => key('z', { ctrlKey: true, shiftKey: true });
 const button = (scope, text) => evaluate(`[...document.querySelectorAll(${JSON.stringify(scope + ' button')})].find(b => b.textContent === ${JSON.stringify(text)}).click()`);
 const openMenu = async (name) => {
   const r = await treeRow(name);
@@ -86,7 +90,9 @@ try {
 
   assert.ok((await boxes()) >= 1, 'the page draws boxes');
   assert.equal(await evaluate("document.querySelector('#recipe-section').open"), false, 'the Recipe section starts folded');
-  assert.ok(await evaluate("[...document.querySelectorAll('#sidebar summary')].some((s) => s.textContent === 'Help')"), 'the legend is called Help');
+  assert.ok(!(await evaluate("[...document.querySelectorAll('#sidebar summary')].some((s) => s.textContent === 'Help')")), 'Help is not in the sidebar');
+  assert.ok(!(await evaluate("[...document.querySelectorAll('#sidebar button')].some((b) => ['Undo', 'Redo', 'Reset', 'Copy link'].includes(b.textContent))")), 'nor are undo, redo, reset and share');
+  assert.equal(await evaluate("document.querySelector('#toolbar button.tool.home').disabled"), true, 'Reset waits until there is something to reset');
   assert.deepEqual(await cyNodes(), ['c:shapes'], 'the default view shows the named namespace only');
   ok('the default view is the namespace level');
 
@@ -133,7 +139,7 @@ try {
   assert.equal(await selectedTitle(), fromTitle, 'Back returns to where the link was followed from');
   await evaluate('history.forward()'); await settle();
   assert.match(await selectedTitle(), /^Shape/, 'and Forward follows it again');
-  await button('#recipe', 'Reset'); await settle();
+  await reset(); await settle();
   await click(...Object.values(await treeRow('Canvas'))); await sleep(150);
   await evaluate("document.querySelector('#recipe-section summary').click()"); await sleep(50);
   await click(...Object.values(await treeRow('render'))); await sleep(150);
@@ -172,14 +178,15 @@ try {
   assert.deepEqual(await rules(), ['expand qname shapes, depth 1', 'expand qname shapes::Canvas, depth 1'], 'expanding an entity that is not shown reveals it first');
   assert.ok((await boxes()) > before, 'expanding shows more boxes');
   assert.match(await evaluate('location.hash'), /^#r=/, 'the recipe is in the URL');
+  assert.equal(await evaluate("document.querySelector('#recipe-summary').textContent"), 'Recipe (2)', 'the Recipe title counts its steps');
   await shot('expanded');
   ok('Expand from the menu adds a rule, draws more, and updates the URL');
 
   const url = await evaluate('location.href');
-  await button('#recipe', 'Undo'); await settle();
+  await undo(); await settle();
   assert.deepEqual(await rules(), []);
   assert.equal(await evaluate('location.hash'), '');
-  await button('#recipe', 'Redo'); await settle();
+  await redo(); await settle();
   assert.equal((await rules()).length, 2);
   ok('undo and redo step through the recipe');
 
@@ -189,13 +196,13 @@ try {
   assert.equal(await evaluate('location.hash'), '', 'and the address is plain again');
   await navigate('history.forward()');
   assert.equal((await rules()).length, 2, 'Forward redoes');
-  await button('#recipe', 'Undo'); await settle(); await sleep(400);
-  assert.equal((await rules()).length, 0, 'the page’s own Undo still works');
+  await undo(); await settle(); await sleep(400);
+  assert.equal((await rules()).length, 0, 'Ctrl+Z still works');
   await navigate('history.forward()');
   assert.equal((await rules()).length, 2, 'and the browser follows it: Forward redoes');
-  await button('#recipe', 'Undo'); await settle(); await sleep(400);
-  await button('#recipe', 'Redo'); await settle(); await sleep(400);
-  assert.equal((await rules()).length, 2, 'Undo then Redo from the page returns');
+  await undo(); await settle(); await sleep(400);
+  await redo(); await settle(); await sleep(400);
+  assert.equal((await rules()).length, 2, 'Ctrl+Z then Ctrl+Shift+Z returns');
   await navigate('history.back()');
   assert.equal((await rules()).length, 0, 'and Back still undoes after that');
   await navigate('history.forward()');
@@ -237,7 +244,7 @@ try {
 
   await click(p.x, p.y, 'left', 1); await click(p.x, p.y, 'left', 2); await settle();
   assert.ok((await rules()).some((r) => r.startsWith('collapse') || r.startsWith('expand') || r.startsWith('focus')), 'a double click drills');
-  await button('#recipe', 'Reset'); await settle();
+  await reset(); await settle();
   const top = async () => { const q = await nodePoint('shapes'); const h = await evaluate("document.querySelector('.surface')._cyreg.cy.nodes().filter(n => n.data('label').startsWith('shapes')).first().renderedHeight()"); return { x: q.x, y: q.y - h / 2 + 8 }; };
   let t = await top();
   await click(t.x, t.y, 'left', 1); await click(t.x, t.y, 'left', 2); await settle();
@@ -248,7 +255,7 @@ try {
   assert.equal(await boxes(), 1, 'and another closes it again, though its classes still hide their members');
   ok('double-clicking a box drills into it');
 
-  await button('#recipe', 'Reset'); await settle();
+  await reset(); await settle();
   const search = (text) => evaluate(`(() => { const q = document.querySelector('#toolbar input[type=search]'); q.focus(); q.value = ${JSON.stringify(text)}; q.dispatchEvent(new Event('input', { bubbles: true })); })()`);
   const results = () => evaluate("[...document.querySelectorAll('.search-results li')].map(li => li.textContent)");
   const searchKey = (key) => evaluate(`document.querySelector('#toolbar input[type=search]').dispatchEvent(new KeyboardEvent('keydown', { key: ${JSON.stringify(key)}, bubbles: true, cancelable: true }))`);
@@ -265,7 +272,7 @@ try {
   assert.equal(await evaluate("document.querySelector('#toolbar input[type=search]').value"), '', 'the box is cleared');
   ok('search lists matches, reports a miss, and Enter reveals and selects');
 
-  await button('#recipe', 'Reset'); await settle();
+  await reset(); await settle();
   await evaluate("document.activeElement.blur()");
   await click(...Object.values(await treeRow('shapes')));
   await evaluate("document.activeElement.blur()");
@@ -287,8 +294,8 @@ try {
   assert.equal((await rules()).length, 1, 'Ctrl+Shift+Z redoes');
   ok('keyboard shortcuts: Escape, undo and redo');
 
-  await button('#recipe', 'Reset'); await settle();
-  await button('#recipe', 'Undo'); await settle();
+  await reset(); await settle();
+  await undo(); await settle();
   await send('Page.navigate', { url });
   await sleep(1200); await settle();
   assert.deepEqual(await rules(), ['expand qname shapes, depth 1', 'expand qname shapes::Canvas, depth 1'], 'a shared link restores the recipe');
@@ -306,38 +313,62 @@ try {
   assert.equal(await evaluate("document.querySelector('.surface')._cyreg.cy.nodes().some(n => n.grabbable())"), false, 'boxes cannot be dragged out of the layout');
   ok('boxes are not draggable');
 
+  await key('?'); await sleep(100);
+  assert.equal(await evaluate("document.querySelector('#help').open"), true, '? opens the help');
   const legend = await evaluate("document.querySelector('#legend').textContent");
   assert.match(legend, /not shown yet/);
-  ok('the legend explains the marks');
+  await evaluate("document.querySelector('#help form button').click()"); await sleep(100);
+  assert.equal(await evaluate("document.querySelector('#help').open"), false, 'and Close closes it');
+  await evaluate("document.querySelector('#toolbar button.tool.help').click()"); await sleep(100);
+  assert.equal(await evaluate("document.querySelector('#help').open"), true, 'as does the toolbar’s help button');
+  await evaluate("document.querySelector('#help').close()");
+  ok('the help explains the marks');
+
+  await evaluate("document.querySelector('#toolbar button.tool.filter').click()"); await sleep(100);
+  assert.equal(await evaluate("document.querySelector('#filter-ribbon').classList.contains('open')"), true, 'the filter button opens the filter ribbon');
+  assert.equal(await evaluate("localStorage.getItem('doxythings.ribbon')"), 'open', 'which is remembered');
+  const callsTip = await evaluate("[...document.querySelectorAll('#filters label')].find((l) => l.textContent.trim() === 'calls').title");
+  assert.match(callsTip, /calls the function/, `hovering a relation says what it means: ${callsTip}`);
+  assert.equal(await evaluate("document.querySelector('#toolbar button.tool.filter').classList.contains('changed')"), false, 'the button is plain while the filters are at their defaults');
+  const filterSteps = await rules();
 
   assert.ok(!(await cyNodes()).some((id) => id.includes('generatedOne')), 'generated entities are hidden by default');
-  assert.match(await evaluate("document.querySelector('#recipe').textContent"), /Show generated entities/);
-  await evaluate("[...document.querySelectorAll('#recipe label')].find(l => l.textContent.includes('Show generated')).querySelector('input').click()");
+  await evaluate("[...document.querySelectorAll('#filters label')].find(l => l.textContent.includes('Generated entities')).querySelector('input').click()");
   await settle();
   assert.ok((await cyNodes()).some((id) => id.includes('generatedOne')), 'and appear when asked for');
-  await evaluate("[...document.querySelectorAll('#recipe label')].find(l => l.textContent.includes('Show generated')).querySelector('input').click()");
+  assert.equal(await evaluate("document.querySelector('#toolbar button.tool.filter').classList.contains('changed')"), true, 'the filter button is marked while a filter is changed');
+  assert.deepEqual(await rules(), filterSteps, 'a filter is not a step of the recipe');
+  await escape();
+  assert.equal(await evaluate("document.querySelector('#filter-ribbon').classList.contains('open')"), true, 'the ribbon stays open until its button is pressed');
+  await evaluate("[...document.querySelectorAll('#filters button')].find(b => b.textContent === 'Defaults').click()");
   await settle();
-  ok('generated entities are hidden unless asked for');
+  assert.ok(!(await cyNodes()).some((id) => id.includes('generatedOne')), 'Defaults puts the filters back');
+  await evaluate("document.querySelector('#toolbar button.tool.filter').click()"); await sleep(400);
+  assert.equal(await evaluate("document.querySelector('#filter-ribbon').classList.contains('open')"), false, 'pressing it again shuts the ribbon');
+  assert.equal(await evaluate("document.querySelector('#filter-ribbon').inert"), true, 'and its controls cannot be reached while shut');
+  assert.equal(await evaluate("document.querySelector('#filter-ribbon').getBoundingClientRect().height"), 0, 'nor seen');
+  ok('the filters live in a ribbon under the toolbar, explain the lines and are not recipe steps');
 
   assert.match(await evaluate("document.querySelector('#excluded-summary').textContent"), /^Excluded$/, 'the list says nothing is excluded at first');
   await menu('shapes', 'Exclude'); await settle();
   assert.equal(await evaluate("document.querySelector('.notice').hidden"), false, 'excluding everything explains the empty canvas');
   assert.match(await evaluate("document.querySelector('#excluded-summary').textContent"), /Excluded \(1\)/);
   assert.match(await evaluate("document.querySelector('#excluded').textContent"), /shapes/);
+  assert.equal(await evaluate("document.querySelector('#excluded-section').open"), false, 'the list stays folded; its title gives the count');
+  assert.equal(await evaluate("document.querySelector('#sidebar .panes > details').id"), 'excluded-section', 'and sits under Entities');
   await evaluate("[...document.querySelectorAll('#excluded button')].find(b => b.textContent === 'Include').click()"); await settle();
   assert.ok((await boxes()) > 1, 'Include brings the excluded entity back, as it was');
   assert.equal(await evaluate("document.querySelector('#excluded-summary').textContent"), 'Excluded');
   await menu('shapes', 'Exclude'); await settle();
-  await evaluate("[...document.querySelectorAll('#recipe label')].find(l => l.textContent.includes('Show generated'))?.remove(); 0");
-  await button('#recipe', 'Reset'); await settle();
+  await reset(); await settle();
   await menu('shapes', 'Expand'); await menu('Canvas', 'Exclude');
   await menu('Circle', 'Exclude');
   assert.match(await evaluate("document.querySelector('#excluded-summary').textContent"), /Excluded \(2\)/);
   await evaluate("[...document.querySelectorAll('#excluded button')].find(b => b.textContent === 'Include all').click()"); await settle();
   assert.equal(await evaluate("document.querySelector('#excluded-summary').textContent"), 'Excluded', 'Include all clears the list');
-  await button('#recipe', 'Undo'); await settle();
+  await undo(); await settle();
   assert.match(await evaluate("document.querySelector('#excluded-summary').textContent"), /Excluded \(2\)/, 'in one undo step');
-  await button('#recipe', 'Reset'); await settle();
+  await reset(); await settle();
   await menu('shapes', 'Exclude'); await settle();
   await evaluate("[...document.querySelectorAll('.notice button')].find(b => b.textContent === 'Reset').click()"); await settle();
   assert.equal(await evaluate("document.querySelector('.notice').hidden"), true);
@@ -427,7 +458,7 @@ try {
   ok('relation kinds can be overridden for one entity, and the list shows it');
 
   assert.ok((await labels()).includes('shapes_'), 'a private field is drawn at first');
-  await evaluate("[...document.querySelectorAll('#recipe label')].find((l) => l.textContent.trim() === 'private').querySelector('input').click()");
+  await evaluate("[...document.querySelectorAll('#filters label')].find((l) => l.textContent.trim() === 'private').querySelector('input').click()");
   await settle();
   assert.ok(!(await labels()).includes('shapes_'), 'turning private off hides private members');
   await openMenu('Canvas'); await menuClick('Members shown here'); await sleep(100);
@@ -436,7 +467,7 @@ try {
   assert.equal(await evaluate("document.querySelectorAll('#tree .override').length"), 1);
   ok('member access levels can be hidden globally and per entity');
   // the same overrides from the right-click menu
-  await button('#recipe', 'Reset'); await settle();
+  await reset(); await settle();
   await menu('shapes', 'Expand'); await menu('Canvas', 'Expand');
   await openMenu('Canvas');
   assert.ok((await menuItems()).some((i) => i.text.startsWith('Relations here')), 'the menu has the relations group');
@@ -464,7 +495,7 @@ try {
   await openMenu('Canvas');
   assert.ok((await menuItems()).some((i) => i.text === 'Include'), 'an excluded entity offers Include');
   await menuClick('Include'); await settle();
-  await button('#recipe', 'Reset'); await settle();
+  await reset(); await settle();
   ok('the right-click menu has the per-entity toggles, and Include');
 
   // submenus open on hover after a moment, and long menus scroll
@@ -499,11 +530,11 @@ try {
   await menuClick('Exclude'); await settle();
   const excluded = await rules();
   assert.ok(excluded.includes('exclude qname shapes::Canvas') && excluded.includes('exclude qname shapes::Circle'), `both are excluded: ${excluded}`);
-  await button('#recipe', 'Reset'); await settle();
+  await reset(); await settle();
   await evaluate('document.activeElement.blur()'); await escape();
   ok('submenus open on hover, long menus scroll, and the menu acts on a selection');
 
-  await button('#recipe', 'Reset'); await settle();
+  await reset(); await settle();
 
   // panning and zooming
   const pan = () => evaluate("(() => { const p = document.querySelector('.surface')._cyreg.cy.pan(); return { x: p.x, y: p.y }; })()");
@@ -523,18 +554,20 @@ try {
   ok('dragging inside a box pans the picture');
 
   const z0 = await zoom();
-  await evaluate("document.querySelector('button[aria-label=\"Zoom out\"]').click()"); await sleep(300);
-  const zOut = await zoom();
-  assert.ok(zOut < z0 * 0.9, `the − button zooms out: ${z0} -> ${zOut}`);
-  await evaluate("document.querySelector('button[aria-label=\"Zoom in\"]').click()"); await sleep(300);
-  assert.ok((await zoom()) > zOut * 1.1, 'and the + button zooms back in');
+  assert.equal(await evaluate("document.querySelector('button[aria-label=\"Zoom out\"], button[aria-label=\"Zoom in\"]')"), null, 'there are no zoom buttons: the wheel, pinch and keys zoom');
   await evaluate("document.querySelector('#canvas').focus()");
+  const canvasKey = async (k, code, vk) => { await send('Input.dispatchKeyEvent', { type: 'keyDown', key: k, code, windowsVirtualKeyCode: vk }); await send('Input.dispatchKeyEvent', { type: 'keyUp', key: k, code, windowsVirtualKeyCode: vk }); await sleep(300); };
+  await canvasKey('-', 'Minus', 189);
+  const zOut = await zoom();
+  assert.ok(zOut < z0 * 0.9, `− zooms out: ${z0} -> ${zOut}`);
+  await canvasKey('=', 'Equal', 187);
+  assert.ok((await zoom()) > zOut * 1.1, 'and + zooms back in');
   const p2 = await pan();
   await send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'ArrowRight', code: 'ArrowRight', windowsVirtualKeyCode: 39 });
   await send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'ArrowRight', code: 'ArrowRight', windowsVirtualKeyCode: 39 });
   await sleep(150);
   assert.ok((await pan()).x < p2.x - 40, 'the arrow keys pan the focused canvas');
-  ok('zoom buttons and canvas keys work');
+  ok('the canvas keys zoom and pan');
 
   // scrolling: pinch zooms, and the Scroll choice decides between zoom and pan
   const surfaceMid = await evaluate("(() => { const r = document.querySelector('.surface').getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()");
@@ -576,10 +609,10 @@ try {
   ok('search results show signatures');
 
   await evaluate("window.__copied = null; Object.defineProperty(navigator, 'clipboard', { value: { writeText: async (t) => { window.__copied = t; } }, configurable: true })");
-  await button('#recipe', 'Copy link'); await sleep(200);
+  await evaluate("document.querySelector('#toolbar button.tool.share').click()"); await sleep(200);
   assert.match(await evaluate('window.__copied'), /^file:/);
-  assert.equal(await evaluate("[...document.querySelectorAll('#recipe button')].map(b => b.textContent).includes('Copied')"), true);
-  ok('Copy link says it copied');
+  assert.match(await evaluate("[...document.querySelectorAll('.toast')].map((t) => t.textContent).join()"), /Link to this view copied/);
+  ok('Share copies the link and says so');
 
 
   await send('Page.navigate', { url: 'about:blank' }); await sleep(300);

@@ -8,6 +8,7 @@
 </head>
 <body>
 <header id="toolbar" class="toolbar"></header>
+<section id="filter-ribbon" class="ribbon" aria-label="Filters"><div id="filters"></div></section>
 <main id="main">
   <aside id="sidebar" aria-label="Controls">
     <details id="tree-section" class="section tree-section" open>
@@ -16,21 +17,17 @@
       <div id="tree-splitter" class="splitter-h" role="separator" aria-orientation="horizontal" aria-label="Entity list height: drag, or use the arrow keys; double-click to reset" tabindex="0"></div>
     </details>
     <div class="panes">
-      <details id="selected-section" class="section">
-        <summary>Selected</summary>
-        <div id="entity"></div>
-      </details>
       <details id="excluded-section" class="section">
         <summary id="excluded-summary">Excluded</summary>
         <div id="excluded"></div>
       </details>
-      <details id="recipe-section" class="section">
-        <summary>Recipe</summary>
-        <div id="recipe"></div>
+      <details id="selected-section" class="section">
+        <summary>Selected</summary>
+        <div id="entity"></div>
       </details>
-      <details class="section">
-        <summary>Help</summary>
-        <div id="legend"></div>
+      <details id="recipe-section" class="section">
+        <summary id="recipe-summary">Recipe</summary>
+        <div id="recipe"></div>
       </details>
     </div>
   </aside>
@@ -39,6 +36,10 @@
 </main>
 <div id="menu" class="menu-layer" hidden></div>
 <dialog id="docs" class="docs"></dialog>
+<dialog id="help" class="help" closedby="any" aria-labelledby="help-title">
+  <header><strong id="help-title">Help</strong><form method="dialog"><button>Close</button></form></header>
+  <div id="legend" class="help-body"></div>
+</dialog>
 <script src="vendor/cytoscape.min.js"></script>
 <script src="vendor/layout-base.js"></script>
 <script src="vendor/cose-base.js"></script>

@@ -3,10 +3,16 @@ import { Dom } from './Dom.js';
 import { SearchBox } from './SearchBox.js';
 import { WheelGestures } from '../render/WheelGestures.js';
 import { IconSwitch } from './IconSwitch.js';
+import { Ribbon } from './Ribbon.js';
+import { FilterPanel } from './FilterPanel.js';
+import { ReplaceRecipeCommand } from '../state/ReplaceRecipeCommand.js';
+import { Recipe } from '../recipe/Recipe.js';
 
 /**
- * The bar across the top: the sidebar toggle, the search box and the buttons
- * for fitting and re-laying out the picture.
+ * The bar across the top. It holds what decides how the picture is looked at,
+ * as opposed to what is in it: the sidebar toggle, the search box, fitting
+ * and layout, the filters, the mouse or trackpad switch, and Reset, Share and
+ * Help. Zooming is by wheel, pinch or keys, so it has no buttons.
  */
 export class Toolbar extends Component {
   /** The picture, for fitting, laying out and revealing. @type {Canvas} */
@@ -21,30 +27,62 @@ export class Toolbar extends Component {
   /** Decides what scrolling over the picture does, or null. @type {?WheelGestures} */
   #gestures;
 
+  /** The band of filters the filter button opens. @type {HTMLElement} */
+  #filters;
+
+  /** Remembers whether the filters are open, or null. @type {?Storage} */
+  #storage;
+
+  /** Opens the help. @type {function(): void} */
+  #help;
+
+  /** Copies the view's link and says so. @type {function(): void} */
+  #share;
+
+  /** The filter button, marked when a filter is changed. @type {?HTMLButtonElement} */
+  #filterButton = null;
+
+  /** The reset button, disabled when there is nothing to reset. @type {?HTMLButtonElement} */
+  #resetButton = null;
+
   /**
    * Create the toolbar.
    *
    * @param {HTMLElement} root The element to draw in.
    * @param {Store} store The application state.
    * @param {CommandBus} bus Carries out the user's actions.
-   * @param {Canvas} canvas The picture.
-   * @param {function(): void} toggleSidebar Shows or hides the sidebar.
-   * @param {LayoutSwitcher} layouts Chooses which layout engine is used.
-   * @param {?WheelGestures} [gestures] Decides what scrolling does; null
-   * leaves out the Scroll choice.
+   * @param {Object} parts What the toolbar works with.
+   * @param {Canvas} parts.canvas The picture.
+   * @param {LayoutSwitcher} parts.layouts Chooses which layout engine is used.
+   * @param {function(): void} parts.toggleSidebar Shows or hides the sidebar.
+   * @param {HTMLElement} parts.filters The band of filters under the toolbar;
+   * the filter button opens and shuts it.
+   * @param {?Storage} [parts.storage] Remembers whether the filters are open.
+   * @param {function(): void} parts.help Opens the help.
+   * @param {function(): void} parts.share Copies the view's link.
+   * @param {?WheelGestures} [parts.gestures] Decides what scrolling does; null
+   * leaves out the mouse or trackpad switch.
    */
-  constructor(root, store, bus, canvas, toggleSidebar, layouts, gestures = null) {
+  constructor(root, store, bus, parts) {
     super(root, store, bus);
-    this.#gestures = gestures;
-    this.#layouts = layouts;
-    this.#canvas = canvas;
-    this.#toggleSidebar = toggleSidebar;
+    this.#canvas = parts.canvas;
+    this.#layouts = parts.layouts;
+    this.#toggleSidebar = parts.toggleSidebar;
+    this.#filters = parts.filters;
+    this.#help = parts.help;
+    this.#share = parts.share;
+    this.#gestures = parts.gestures ?? null;
+    this.#storage = parts.storage ?? null;
   }
 
   /**
-   * Nothing in the toolbar depends on the state, so it ignores changes.
+   * Mark the filter button and enable Reset to match the recipe.
+   *
+   * @param {{recipe?: boolean}} change What changed.
    */
-  update() {}
+  update(change) {
+    if (change.recipe) this.#mark();
+  }
 
   /**
    * Draw the toolbar.
@@ -53,6 +91,11 @@ export class Toolbar extends Component {
     Dom.clear(this.root);
     const holder = Dom.el('div', { class: 'search' });
     new SearchBox(holder, this.store, this.bus, (id) => this.#canvas.reveal(id)).mount();
+    this.#filterButton = this.#iconButton('filter', 'Filters: which lines and members are drawn');
+    new Ribbon(this.#filters, this.#filterButton, this.#storage);
+    this.#resetButton = this.#iconButton('home', 'Reset: the starting view, with the default filters', () =>
+      this.bus.execute(new ReplaceRecipeCommand(Recipe.empty())),
+    );
     this.root.append(
       Dom.el('button', {
         text: '☰',
@@ -61,40 +104,68 @@ export class Toolbar extends Component {
       }),
       Dom.el('strong', { class: 'title', text: 'Code explorer' }),
       holder,
-      Dom.el('button', {
-        text: '−',
-        attrs: { 'aria-label': 'Zoom out', title: 'Zoom out (−)' },
-        on: { click: () => this.#canvas.zoomBy(0.8) },
-      }),
-      Dom.el('button', {
-        text: '+',
-        attrs: { 'aria-label': 'Zoom in', title: 'Zoom in (+)' },
-        on: { click: () => this.#canvas.zoomBy(1.25) },
-      }),
-      Dom.el('button', { text: 'Fit', on: { click: () => this.#canvas.fit() } }),
-      Dom.el('button', { text: 'Re-layout', on: { click: () => this.#canvas.relayout() } }),
+      this.#resetButton,
+      this.#iconButton('relayout', 'Re-layout: arrange the picture afresh', () => this.#canvas.relayout()),
+      this.#iconButton('fit', 'Fit: show the whole picture (0)', () => this.#canvas.fit()),
+      this.#filterButton,
+      this.#iconButton('share', 'Share: copy a link to this view', this.#share),
+      this.#iconButton('help', 'Help (?)', this.#help),
+      Dom.el('span', { class: 'spacer' }),
+      this.#gestures ? this.#deviceSwitch() : null,
       Dom.el(
-        'label',
-        { class: 'layout-choice' },
-        'Layout ',
-        Dom.el(
-          'select',
-          {
-            attrs: { 'aria-label': 'Layout' },
-            on: {
-              change: (e) => {
-                this.#layouts.choose(e.target.value);
-                this.#canvas.relayout();
-              },
+        'select',
+        {
+          class: 'layout-choice',
+          attrs: { 'aria-label': 'Layout', title: 'Layout: how the boxes are arranged' },
+          on: {
+            change: (e) => {
+              this.#layouts.choose(e.target.value);
+              this.#canvas.relayout();
             },
           },
-          ...this.#layouts.choices.map(({ id, label }) =>
-            Dom.el('option', { value: id, text: label, selected: id === this.#layouts.current }),
-          ),
+        },
+        ...this.#layouts.choices.map(({ id, label }) =>
+          Dom.el('option', { value: id, text: label, selected: id === this.#layouts.current }),
         ),
       ),
-      this.#gestures ? this.#deviceSwitch() : null,
     );
+    this.#mark();
+  }
+
+  /**
+   * A toolbar button that shows an icon and names itself on hover.
+   *
+   * @param {string} icon The icon's name.
+   * @param {string} label What it does.
+   * @param {?function(): void} [onClick] What clicking does.
+   * @return {HTMLButtonElement} The button.
+   */
+  #iconButton(icon, label, onClick = null) {
+    return Dom.el(
+      'button',
+      {
+        class: `tool ${icon}`,
+        attrs: { type: 'button', 'aria-label': label, title: label },
+        on: onClick ? { click: onClick } : {},
+      },
+      Dom.icon(icon),
+    );
+  }
+
+  /**
+   * Mark the filter button when a filter differs from its default, and
+   * disable Reset when the view is already the starting one.
+   */
+  #mark() {
+    if (!this.#filterButton) return;
+    const recipe = this.store.recipe;
+    const changed = FilterPanel.changed(recipe.settings);
+    this.#filterButton.classList.toggle('changed', changed);
+    this.#filterButton.setAttribute(
+      'aria-label',
+      changed ? 'Filters (changed): which lines and members are drawn' : 'Filters: which lines and members are drawn',
+    );
+    this.#resetButton.disabled = recipe.equals(Recipe.empty());
   }
 
   /**
@@ -112,5 +183,4 @@ export class Toolbar extends Component {
     toggle.element.classList.add('device-switch');
     return toggle.element;
   }
-
 }
