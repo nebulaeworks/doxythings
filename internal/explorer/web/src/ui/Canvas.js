@@ -261,16 +261,23 @@ export class Canvas extends Component {
   }
 
   /**
-   * Handle a double click: open a box that has hidden contents, close one
-   * that is open, and focus on one that has no contents.
+   * Handle a double click: open a box that does not show everything directly
+   * inside it, close one that does, and focus on one that has no contents.
+   * Only what is directly inside counts: an open namespace nearly always has
+   * something hidden further down, inside its classes, and that must not stop
+   * it closing.
    *
    * @param {string} id The entity's id.
    */
   #activate(id) {
-    const node = this.#views.view.node(id);
+    const view = this.#views.view;
+    const node = view.node(id);
     if (node === null) return;
     const where = new Matcher({ qname: node.entity.qname });
-    if (node.hidden > 0) this.bus.execute(new AddRuleCommand(new ExpandRule(where, 1)));
+    const closedInside = this.store.graph
+      .childrenOf(node.entity)
+      .some((c) => view.node(c.id) === null && view.hiddenReason(c) === null);
+    if (closedInside) this.bus.execute(new AddRuleCommand(new ExpandRule(where, 1)));
     else if (node.children.length > 0)
       this.bus.execute(new AddRuleCommand(new CollapseRule(where)));
     else this.bus.execute(new AddRuleCommand(new FocusRule(where, null, 'both', 1)));

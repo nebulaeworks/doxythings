@@ -162,6 +162,15 @@ try {
 
   await click(p.x, p.y, 'left', 1); await click(p.x, p.y, 'left', 2); await settle();
   assert.ok((await rules()).some((r) => r.startsWith('collapse') || r.startsWith('expand') || r.startsWith('focus')), 'a double click drills');
+  await button('#recipe', 'Reset'); await settle();
+  const top = async () => { const q = await nodePoint('shapes'); const h = await evaluate("document.querySelector('.surface')._cyreg.cy.nodes().filter(n => n.data('label').startsWith('shapes')).first().renderedHeight()"); return { x: q.x, y: q.y - h / 2 + 8 }; };
+  let t = await top();
+  await click(t.x, t.y, 'left', 1); await click(t.x, t.y, 'left', 2); await settle();
+  const opened = await boxes();
+  assert.ok(opened > 1, 'a double click opens a namespace');
+  t = await top();
+  await click(t.x, t.y, 'left', 1); await click(t.x, t.y, 'left', 2); await settle();
+  assert.equal(await boxes(), 1, 'and another closes it again, though its classes still hide their members');
   ok('double-clicking a box drills into it');
 
   await button('#recipe', 'Reset'); await settle();
