@@ -58,6 +58,15 @@ export class Legend extends Component {
         ...kinds.map((k) => row(RelationSwatch.of(graph, k), Legend.MEANING[k] ?? label(k))),
         row(Dom.el('span', { class: 'swatch line faint' }), 'Faint: not certain (through a template, or a possible override)'),
       ),
+      Dom.el('h4', { text: 'Moving around' }),
+      Dom.el(
+        'ul',
+        { class: 'legend' },
+        row(text('drag'), 'Drag anywhere on the picture to move it'),
+        row(text('pinch'), 'Pinch on a trackpad, or Ctrl+scroll, to zoom around the pointer'),
+        row(text('scroll'), 'Set the mouse or trackpad switch in the toolbar: with a mouse the wheel zooms, with a trackpad two fingers move the picture. It sets itself the first time it can tell.'),
+        row(text('keys'), 'With the picture focused: arrow keys move it, + and − zoom, 0 fits it'),
+      ),
       Dom.el('h4', { text: 'Entity list' }),
       Dom.el(
         'ul',

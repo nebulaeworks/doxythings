@@ -16,6 +16,9 @@ import { SelectCommand } from '../state/SelectCommand.js';
  * the entity, the arrow opens it, and right-clicking opens the entity's menu.
  */
 export class TreeView extends Component {
+  /** How long a row's children take to slide in or out, at least, in milliseconds. @type {number} */
+  static SLIDE_MS = 160;
+
   /** The ids of the opened entities. @type {Set<string>} */
   #open = new Set();
 
@@ -291,9 +294,71 @@ export class TreeView extends Component {
    * @param {string} id The entity's id.
    */
   #toggle(id) {
-    if (this.#open.has(id)) this.#open.delete(id);
-    else this.#open.add(id);
-    this.render();
+    this.#setOpen(id, !this.#open.has(id));
+  }
+
+  /**
+   * Open or close an entity's row, sliding its children in or out.
+   *
+   * @param {string} id The entity's id.
+   * @param {boolean} open Whether to open it.
+   */
+  #setOpen(id, open) {
+    if (open === this.#open.has(id)) return;
+    const group = () =>
+      this.root.querySelector(`[data-id="${CSS.escape(id)}"]`)?.parentElement.querySelector(':scope > ul');
+    const motion = !window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    if (open) {
+      this.#open.add(id);
+      this.render();
+      const sub = group();
+      if (motion && sub) TreeView.#slide(sub, 0, sub.scrollHeight);
+      return;
+    }
+    this.#open.delete(id);
+    const sub = group();
+    const arrow = this.root.querySelector(`[data-id="${CSS.escape(id)}"] .arrow`);
+    if (arrow) {
+      arrow.textContent = '▸';
+      arrow.setAttribute('aria-label', 'Expand');
+      arrow.closest('li')?.setAttribute('aria-expanded', 'false');
+    }
+    if (!motion || !sub) {
+      this.render();
+      return;
+    }
+    TreeView.#slide(sub, sub.scrollHeight, 0).finished.then(
+      () => {
+        if (!this.#open.has(id)) this.render();
+      },
+      () => {},
+    );
+  }
+
+  /**
+   * Animate a list's height, hiding what does not fit while it moves.
+   *
+   * @param {HTMLElement} element The list.
+   * @param {number} from The height to start at, in pixels.
+   * @param {number} to The height to end at, in pixels.
+   * @return {Animation} The animation.
+   */
+  static #slide(element, from, to) {
+    element.style.overflow = 'hidden';
+    const animation = element.animate(
+      [
+        { height: `${from}px`, opacity: from ? 1 : 0 },
+        { height: `${to}px`, opacity: to ? 1 : 0 },
+      ],
+      { duration: TreeView.SLIDE_MS + Math.min(150, Math.max(from, to) / 8), easing: 'ease-out', fill: to ? 'none' : 'forwards' },
+    );
+    animation.finished.then(
+      () => {
+        if (to) element.style.removeProperty('overflow');
+      },
+      () => {},
+    );
+    return animation;
   }
 
   /**
@@ -314,13 +379,11 @@ export class TreeView extends Component {
     else if (event.key === 'ArrowUp') move(at - 1);
     else if (event.key === 'ArrowRight' && id) {
       event.preventDefault();
-      this.#open.add(id);
-      this.render();
+      this.#setOpen(id, true);
       this.root.querySelector(`[data-id="${CSS.escape(id)}"]`)?.focus();
     } else if (event.key === 'ArrowLeft' && id) {
       event.preventDefault();
-      this.#open.delete(id);
-      this.render();
+      this.#setOpen(id, false);
       this.root.querySelector(`[data-id="${CSS.escape(id)}"]`)?.focus();
     } else if (event.key === 'Enter' && id) this.bus.execute(new SelectCommand(id));
   }

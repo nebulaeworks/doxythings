@@ -24,7 +24,10 @@ export class HistoryCommand extends Command {
    * @param {UndoStack} undo The undo history.
    */
   execute(store, undo) {
-    const recipe = this.#backwards ? undo.undo(store.recipe) : undo.redo(store.recipe);
-    if (recipe !== null) store.setRecipe(recipe);
+    const now = { recipe: store.recipe, selection: store.selection };
+    const step = this.#backwards ? undo.undo(now) : undo.redo(now);
+    if (step === null) return;
+    store.setRecipe(step.recipe);
+    store.setSelection(step.selection);
   }
 }

@@ -85,12 +85,77 @@ try {
   await sleep(1200); await settle();
 
   assert.ok((await boxes()) >= 1, 'the page draws boxes');
+  assert.equal(await evaluate("document.querySelector('#recipe-section').open"), false, 'the Recipe section starts folded');
+  assert.ok(await evaluate("[...document.querySelectorAll('#sidebar summary')].some((s) => s.textContent === 'Help')"), 'the legend is called Help');
   assert.deepEqual(await cyNodes(), ['c:shapes'], 'the default view shows the named namespace only');
   ok('the default view is the namespace level');
 
   await click(...Object.values(await treeRow('shapes')));
-  assert.match(await evaluate("document.querySelector('#entity').innerText"), /Namespace · shapes/);
-  ok('clicking a tree row selects it and describes it');
+  assert.match(await evaluate("document.querySelector('#entity').textContent"), /Namespace · shapes/);
+  await click(...Object.values(await treeRow('Canvas'))); await sleep(150);
+  const folds = await evaluate("[...document.querySelectorAll('#entity details.fold')].map((d) => ({ title: d.querySelector('summary').textContent, open: d.open }))");
+  assert.ok(folds.length > 0 && folds.every((f) => !f.open && /\(\d+\)$/.test(f.title)), `Uses and Used by fold away, with counts: ${JSON.stringify(folds)}`);
+  await evaluate("document.querySelector('#entity details.fold summary').click()"); await sleep(50);
+  await evaluate("document.querySelector('#recipe-section summary').click()"); await sleep(250);
+  assert.equal(await evaluate("document.querySelector('#entity details.fold').open"), true, 'a part opened by hand stays open while the panel redraws');
+  const listFold = (name) => `[...document.querySelectorAll('#entity details.fold')].find((d) => d.querySelector(':scope > summary .fold-title')?.textContent.startsWith(${JSON.stringify(name)}))`;
+  const groupsOf = (name) => evaluate(`[...(${listFold(name)}?.querySelectorAll('.group > details > summary') ?? [])].map((s) => s.textContent)`);
+  const groupBy = (name, how) => evaluate(`${listFold(name)}.querySelector(':scope > summary [data-choice=${how}]').click()`);
+  const kindsPerEntry = await evaluate("[...document.querySelectorAll('#entity details.fold')].filter((d) => /^(Uses|Used by)/.test(d.querySelector('summary').textContent)).flatMap((d) => [...d.querySelectorAll('li .muted')].map((m) => m.textContent.split('×')[0].split(',').length))");
+  assert.equal(await evaluate(`${listFold('Uses')}.querySelectorAll(':scope > summary .icon-switch').length`), 1, 'Uses has its own switch on its heading line');
+  assert.equal(await evaluate(`${listFold('Used by')}.querySelectorAll(':scope > summary .icon-switch').length`), 1, 'and so does Used by');
+  const openBefore = await evaluate(`${listFold('Uses')}.open`);
+  await groupBy('Uses', 'relation'); await sleep(100);
+  assert.equal(await evaluate(`${listFold('Uses')}.open`), openBefore, 'clicking the switch does not fold the list');
+  assert.equal((await groupsOf('Used by')).length, 0, 'the other list keeps its own grouping');
+  await groupBy('Used by', 'relation'); await sleep(100);
+  const byKind = [...(await groupsOf('Uses')), ...(await groupsOf('Used by'))];
+  const inGroups = byKind.reduce((sum, t) => sum + Number(t.match(/\((\d+)\)$/)[1]), 0);
+  assert.ok(kindsPerEntry.some((n) => n > 1), 'an entry has several kinds');
+  assert.equal(inGroups, kindsPerEntry.reduce((a, b) => a + b, 0), 'and appears once in each of its kinds');
+  const usedByHeads = await groupsOf('Used by');
+  assert.ok(usedByHeads.length > 0 && usedByHeads.every((t) => / by \(\d+\)$/.test(t)), `Used by reads backwards, such as called by: ${usedByHeads}`);
+  assert.ok((await groupsOf('Uses')).every((t) => !/ by \(/.test(t)), 'Uses reads forwards');
+  assert.ok(await evaluate("document.querySelector('#entity .group .swatch.rel') !== null"), 'each kind shows its line');
+  await groupBy('Uses', 'namespace'); await sleep(100);
+  assert.ok((await groupsOf('Uses')).some((t) => /^shapes \(\d+\)$/.test(t)), `grouped by namespace: ${await groupsOf('Uses')}`);
+  assert.equal(await evaluate("localStorage.getItem('doxythings.grouping.uses')"), 'namespace', 'each list remembers its grouping');
+  assert.equal(await evaluate("localStorage.getItem('doxythings.grouping.usedby')"), 'relation');
+  await groupBy('Uses', 'flat'); await sleep(100);
+  await groupBy('Used by', 'flat'); await sleep(100);
+  assert.equal((await groupsOf('Uses')).length + (await groupsOf('Used by')).length, 0, 'and the flat lists come back');
+  // following a link is a step Back takes back
+  const selectedTitle = () => evaluate("document.querySelector('#entity h3')?.textContent ?? ''");
+  const fromTitle = await selectedTitle();
+  await evaluate(`[...${listFold('Uses')}.querySelectorAll('a')].find((a) => a.textContent === 'shapes::Shape').click()`); await settle();
+  assert.match(await selectedTitle(), /^Shape/, 'a Uses link goes to the entity');
+  await evaluate('history.back()'); await settle();
+  assert.equal(await selectedTitle(), fromTitle, 'Back returns to where the link was followed from');
+  await evaluate('history.forward()'); await settle();
+  assert.match(await selectedTitle(), /^Shape/, 'and Forward follows it again');
+  await button('#recipe', 'Reset'); await settle();
+  await click(...Object.values(await treeRow('Canvas'))); await sleep(150);
+  await evaluate("document.querySelector('#recipe-section summary').click()"); await sleep(50);
+  await click(...Object.values(await treeRow('render'))); await sleep(150);
+  const panel = await evaluate("(() => { const e = document.querySelector('#entity'); return { title: e.querySelector('h3').textContent, facts: e.querySelector('dl.facts')?.textContent ?? '', code: e.querySelector('pre.doc-code')?.textContent ?? '', note: e.querySelector('.doc-note')?.textContent ?? '', brief: e.querySelector('.brief')?.textContent ?? '' }; })()");
+  assert.match(panel.brief, /^Draws a canvas/, `the brief comes from the comment: ${JSON.stringify(panel)}`);
+  assert.match(panel.facts, /Namespace\s*shapes/, 'the namespace it lives in');
+  assert.match(panel.facts, /Parameters\s*Canvas & canvasin,outThe canvas to draw on\.\s*Label labelThe caption, copied\./, `each parameter with its type, direction and description: ${panel.facts}`);
+  assert.match(panel.facts, /Returns\s*doubleThe total area/, 'the return type and what it means');
+  assert.match(panel.facts, /Throws\s*std::bad_allocWhen the circle cannot be made/);
+  assert.equal(panel.note, '', 'the notes wait behind …more');
+  assert.ok(await evaluate("document.querySelector('#entity .brief .impl-chip')?.textContent === 'has implementation notes'"), 'and the brief says there are implementation notes');
+  assert.equal(panel.code, '', 'as does the rest of the description');
+  await evaluate("[...document.querySelectorAll('#entity .link-button')].find((b) => b.textContent === '…more').click()"); await sleep(100);
+  const more = await evaluate("(() => { const e = document.querySelector('#entity'); return { code: e.querySelector('pre.doc-code')?.textContent ?? '', note: e.querySelector('.doc-note')?.textContent ?? '', internal: e.querySelector('.doc-internal')?.textContent ?? '', less: [...e.querySelectorAll('.link-button')].some((b) => b.textContent === 'less') }; })()");
+  assert.match(more.code, /render\(canvas, Label\{"x"\}\)/, '…more shows code blocks as code');
+  assert.match(more.note, /^Note: Counts every call in counter/);
+  assert.match(more.internal, /^Implementation notes.*caching it would save an allocation/, 'and the implementation notes');
+  assert.ok(more.less, 'with less to fold it again');
+  await evaluate("[...document.querySelectorAll('#entity .link-button')].find((b) => b.textContent === 'less').click()"); await sleep(100);
+  assert.equal(await evaluate("document.querySelector('#entity .doc-internal')"), null, 'less folds it');
+  await click(...Object.values(await treeRow('shapes'))); await sleep(150);
+  ok('clicking a tree row selects it and describes it, with its documentation');
 
   const canvasRow = await treeRow('Canvas');
   await mouse('mouseMoved', canvasRow.x, canvasRow.y);
@@ -140,8 +205,8 @@ try {
   assert.ok(p.x > 0 && p.y > 0 && p.x < 1500 && p.y < 950, `the box is on screen, at ${JSON.stringify(p)}`);
   await click(p.x, p.y);
   await sleep(200);
-  assert.match(await evaluate("document.querySelector('#entity').innerText"), /Class · shapes::Circle/);
-  assert.ok(!(await evaluate("document.querySelector('#entity').innerText")).includes('null'), 'no stray null text');
+  assert.match(await evaluate("document.querySelector('#entity').textContent"), /Class · shapes::Circle/);
+  assert.ok(!(await evaluate("document.querySelector('#entity').textContent")).includes('null'), 'no stray null text');
   ok('clicking a box on the canvas selects the entity');
 
   const lit = () => evaluate("(() => { const cy = document.querySelector('.surface')._cyreg.cy; return { edges: cy.edges('.lit').map((e) => e.id()), nodes: cy.nodes('.lit').map((n) => n.data('label')), faded: cy.elements('.faded').length, total: cy.elements().length }; })()");
@@ -196,7 +261,7 @@ try {
   await searchKey('Enter');
   await settle();
   assert.ok((await rules()).length > 0, 'searching reveals the entity by adding rules');
-  assert.match(await evaluate("document.querySelector('#entity').innerText"), /total/);
+  assert.match(await evaluate("document.querySelector('#entity').textContent"), /total/);
   assert.equal(await evaluate("document.querySelector('#toolbar input[type=search]').value"), '', 'the box is cleared');
   ok('search lists matches, reports a miss, and Enter reveals and selects');
 
@@ -233,7 +298,7 @@ try {
   await sleep(500); // let Cytoscape draw, so the edge's route is known
   const edgePoint = await evaluate(`(() => { const cy = document.querySelector('.surface')._cyreg.cy; const e = cy.edges().filter(x => x.data('kind') === 'inherits').first(); const r = document.querySelector('.surface').getBoundingClientRect(); const pts = [e.sourceEndpoint(), ...(e.segmentPoints() || []), e.targetEndpoint()]; let best = null, len = -1; for (let i = 1; i < pts.length; i++) { const l = Math.hypot(pts[i].x - pts[i-1].x, pts[i].y - pts[i-1].y); if (l > len) { len = l; best = { x: (pts[i].x + pts[i-1].x) / 2, y: (pts[i].y + pts[i-1].y) / 2 }; } } const z = cy.zoom(), p = cy.pan(); return { x: r.left + best.x * z + p.x, y: r.top + best.y * z + p.y }; })()`);
   await click(edgePoint.x, edgePoint.y); await sleep(250);
-  const edgeText = await evaluate("document.querySelector('#entity .edge-info')?.innerText ?? ''");
+  const edgeText = await evaluate("document.querySelector('#entity .edge-info')?.textContent ?? ''");
   assert.match(edgeText, /Inherits|inherits/i, `clicking a line describes it: ${edgeText}`);
   assert.ok(/shapes::Circle/.test(edgeText) && /shapes::Shape/.test(edgeText), 'and names both ends');
   ok('clicking a line explains the relation');
@@ -246,7 +311,7 @@ try {
   ok('the legend explains the marks');
 
   assert.ok(!(await cyNodes()).some((id) => id.includes('generatedOne')), 'generated entities are hidden by default');
-  assert.match(await evaluate("document.querySelector('#recipe').innerText"), /Show generated entities/);
+  assert.match(await evaluate("document.querySelector('#recipe').textContent"), /Show generated entities/);
   await evaluate("[...document.querySelectorAll('#recipe label')].find(l => l.textContent.includes('Show generated')).querySelector('input').click()");
   await settle();
   assert.ok((await cyNodes()).some((id) => id.includes('generatedOne')), 'and appear when asked for');
@@ -285,7 +350,51 @@ try {
   assert.equal(await evaluate("document.querySelector('.surface')._cyreg.cy.width() > 1000"), true, 'and the drawing is resized to match');
   await evaluate("document.querySelector('.toolbar button').click()"); await sleep(400);
   assert.equal(Math.round(await width()), Math.round(full));
-  ok('hiding and showing the sidebar resizes the canvas');
+  const sidebarWidth = () => evaluate("document.querySelector('#sidebar').getBoundingClientRect().width");
+  const handle = await evaluate("(() => { const r = document.querySelector('#splitter').getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + 200 }; })()");
+  const narrowCanvas = await width();
+  await mouse('mouseMoved', handle.x, handle.y);
+  await mouse('mousePressed', handle.x, handle.y, { button: 'left', clickCount: 1 });
+  for (let i = 1; i <= 5; i++) await mouse('mouseMoved', handle.x + i * 30, handle.y, { button: 'left' });
+  await mouse('mouseReleased', handle.x + 150, handle.y, { button: 'left', clickCount: 1 });
+  await sleep(300);
+  assert.ok(Math.abs((await sidebarWidth()) - (handle.x + 150)) < 10, `dragging the handle sizes the sidebar: ${await sidebarWidth()}`);
+  assert.ok((await width()) < narrowCanvas - 100, 'and the picture gives way');
+  assert.equal(await evaluate("localStorage.getItem('doxythings.sidebar')"), String(Math.round(await sidebarWidth())), 'the width is remembered');
+  await evaluate("document.querySelector('#splitter').dispatchEvent(new MouseEvent('dblclick', { bubbles: true }))"); await sleep(300);
+  assert.equal(Math.round(await sidebarWidth()), 340, 'a double click puts it back');
+  ok('hiding and showing the sidebar resizes the canvas, and the handle sizes the sidebar');
+
+  // the entity list fits what is open in it, up to a limit its handle sets
+  const treeBox = () => evaluate("(() => { const t = document.querySelector('#tree'); return { height: t.getBoundingClientRect().height, content: t.scrollHeight, limit: document.querySelector('#sidebar').getBoundingClientRect().height * 0.38 }; })()");
+  const toggleRow = (name) => evaluate(`(() => { const row = [...document.querySelectorAll('#tree .row')].find((r) => r.querySelector('.name').textContent === ${JSON.stringify(name)}); row?.querySelector('.arrow:not(.spacer)')?.click(); })()`);
+  const rowOpen = (name) => evaluate(`[...document.querySelectorAll('#tree .row')].find((r) => r.querySelector('.name').textContent === ${JSON.stringify(name)})?.closest('[aria-expanded]')?.getAttribute('aria-expanded')`);
+  if ((await rowOpen('shapes')) === 'true') await toggleRow('shapes');
+  await sleep(100);
+  const fewRows = await treeBox();
+  assert.ok(Math.abs(fewRows.height - fewRows.content) < 2 && fewRows.height < fewRows.limit, `with little open the list shrinks to fit: ${JSON.stringify(fewRows)}`);
+  await toggleRow('shapes');
+  assert.ok(await evaluate("(document.querySelector('#tree [data-id=\"c:shapes\"]').parentElement.querySelector(':scope > ul')?.getAnimations().length ?? 0) > 0"), 'opening a row slides its children in');
+  await sleep(400);
+  for (const name of ['Canvas', 'Circle', 'Label', 'Shape', '(anonymous)']) if ((await rowOpen(name)) !== 'true') await toggleRow(name);
+  await sleep(200);
+  const manyRows = await treeBox();
+  assert.ok(manyRows.height > fewRows.height, 'it grows as more opens');
+  assert.ok(manyRows.height <= manyRows.limit + 2, `but no taller than the default limit: ${JSON.stringify(manyRows)}`);
+  const th = await evaluate("(() => { const r = document.querySelector('#tree-splitter').getBoundingClientRect(); return { x: r.left + 60, y: r.top + r.height / 2 }; })()");
+  await mouse('mouseMoved', th.x, th.y);
+  await mouse('mousePressed', th.x, th.y, { button: 'left', clickCount: 1 });
+  for (let i = 1; i <= 4; i++) await mouse('mouseMoved', th.x, th.y - i * 15, { button: 'left' });
+  await mouse('mouseReleased', th.x, th.y - 60, { button: 'left', clickCount: 1 });
+  await sleep(200);
+  assert.ok((await treeBox()).height < manyRows.height - 40, 'dragging its handle up lowers the limit');
+  assert.ok(await evaluate("localStorage.getItem('doxythings.tree') !== null"), 'which is remembered');
+  await evaluate("document.querySelector('#tree-splitter').dispatchEvent(new MouseEvent('dblclick', { bubbles: true }))"); await sleep(100);
+  await evaluate("document.querySelector('#tree-section summary').click()"); await sleep(400);
+  assert.equal(await evaluate("document.querySelector('#tree-section').open"), false, 'the entity list folds away');
+  assert.match(await evaluate("getComputedStyle(document.querySelector('#tree-section'), '::details-content').transitionDuration"), /0\.25s/, 'sections slide open and shut');
+  await evaluate("document.querySelector('#tree-section summary').click()"); await sleep(400);
+  ok('the entity list fits what is open, can be resized and folded, and sections animate');
 
 
   // eyes, per-entity overrides and member visibility
@@ -384,7 +493,7 @@ try {
   await mouse('mousePressed', circleRow.x, circleRow.y, { button: 'left', clickCount: 1, modifiers: 2 });
   await mouse('mouseReleased', circleRow.x, circleRow.y, { button: 'left', clickCount: 1, modifiers: 2 });
   await sleep(200);
-  assert.doesNotMatch(await evaluate("document.querySelector('#entity').innerText"), /Expand|Collapse/, 'the panel has no action buttons');
+  assert.doesNotMatch(await evaluate("document.querySelector('#entity').textContent"), /Expand|Collapse/, 'the panel has no action buttons');
   await openMenu('Canvas');
   assert.ok(await evaluate("document.querySelector('#menu .menu-heading')?.textContent === '2 selected'"), 'the menu says it acts on the selection');
   await menuClick('Exclude'); await settle();
@@ -426,6 +535,28 @@ try {
   await sleep(150);
   assert.ok((await pan()).x < p2.x - 40, 'the arrow keys pan the focused canvas');
   ok('zoom buttons and canvas keys work');
+
+  // scrolling: pinch zooms, and the Scroll choice decides between zoom and pan
+  const surfaceMid = await evaluate("(() => { const r = document.querySelector('.surface').getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()");
+  const wheel = (dy, dx = 0, modifiers = 0) => send('Input.dispatchMouseEvent', { type: 'mouseWheel', x: surfaceMid.x, y: surfaceMid.y, deltaX: dx, deltaY: dy, modifiers });
+  const chooseScroll = (v) => evaluate(`document.querySelector('.device-switch [data-choice=${v === 'pan' ? 'trackpad' : 'mouse'}]').click()`);
+  await evaluate("document.querySelector('.surface')._cyreg.cy.zoom(1); 0");
+  let w0 = await zoom();
+  await wheel(-40, 0, 2); await sleep(150);
+  assert.ok((await zoom()) > w0, `a pinch (Ctrl+scroll) zooms in: ${w0} -> ${await zoom()} max ${await evaluate("document.querySelector('.surface')._cyreg.cy.maxZoom()")}`);
+  await chooseScroll('pan');
+  w0 = await zoom();
+  let q0 = await pan();
+  await wheel(60, 30); await sleep(150);
+  const q1 = await pan();
+  assert.ok(Math.abs((await zoom()) - w0) < 1e-6 && q1.y < q0.y - 30 && q1.x < q0.x - 10, `with the switch on trackpad, scrolling moves the picture: ${JSON.stringify([q0, q1])}`);
+  await chooseScroll('zoom');
+  w0 = await zoom();
+  await wheel(100); await sleep(150);
+  assert.ok((await zoom()) < w0, 'with it on mouse, scrolling down zooms out');
+  assert.equal(await evaluate("localStorage.getItem('doxythings.scroll')"), 'mouse', 'the choice is remembered');
+  assert.equal(await evaluate("document.querySelector('.device-switch [data-choice=mouse]').getAttribute('aria-checked')"), 'true', 'and the switch shows it');
+  ok('pinch zooms, and scrolling zooms or pans as chosen');
 
   // documentation links (the site is built with fixture.tag)
   const docRow = await treeRow('Canvas');

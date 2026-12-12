@@ -2,13 +2,13 @@ import { Component } from './Component.js';
 import { Dom } from './Dom.js';
 import { ConnectionFinder } from '../derive/ConnectionFinder.js';
 import { Openness } from '../derive/Openness.js';
+import { NavigateCommand } from '../state/NavigateCommand.js';
 import { OpenCommand } from '../state/OpenCommand.js';
 import { Recipe } from '../recipe/Recipe.js';
 import { ReplaceRecipeCommand } from '../state/ReplaceRecipeCommand.js';
 import { Matcher } from '../recipe/Matcher.js';
 import { FocusRule } from '../recipe/FocusRule.js';
 import { AddRuleCommand } from '../state/AddRuleCommand.js';
-import { RevealCommand } from '../state/RevealCommand.js';
 import { SelectCommand } from '../state/SelectCommand.js';
 
 /**
@@ -254,13 +254,13 @@ export class Canvas extends Component {
   }
 
   /**
-   * Make an entity visible, select it, and bring it to the middle.
+   * Go to an entity, as a link does: make it visible, select it and bring it
+   * to the middle, as one step Back can undo.
    *
    * @param {string} id The entity's id.
    */
   reveal(id) {
-    this.bus.execute(new RevealCommand(id, this.#views.view));
-    this.bus.execute(new SelectCommand(id));
+    this.bus.execute(new NavigateCommand(id, this.#views.view));
     if (this.#views.view.node(id) !== null) this.#renderer.centerOn(id);
     else this.#centerNext = id;
   }

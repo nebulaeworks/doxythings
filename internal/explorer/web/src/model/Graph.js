@@ -207,4 +207,26 @@ export class Graph {
   relationCategory(kind) {
     return this.relationKinds[kind]?.category ?? 'other';
   }
+
+  /**
+   * The name of a relation kind, read from source to target.
+   *
+   * @param {string} kind The relation kind.
+   * @return {string} The name, such as "calls".
+   */
+  relationLabel(kind) {
+    return this.relationKinds[kind]?.label ?? kind;
+  }
+
+  /**
+   * The name of a relation kind read the other way, from target to source,
+   * for lists of what uses something.
+   *
+   * @param {string} kind The relation kind.
+   * @return {string} The name, such as "called by"; for a kind the graph
+   * gives no such name, the plain name with an arrow back, such as "← calls".
+   */
+  relationInverse(kind) {
+    return this.relationKinds[kind]?.inverse || `← ${this.relationLabel(kind)}`;
+  }
 }

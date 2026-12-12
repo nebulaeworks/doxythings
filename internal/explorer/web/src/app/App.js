@@ -7,6 +7,7 @@ import { ElkLayoutEngine } from '../layout/ElkLayoutEngine.js';
 import { CytoscapeLayoutEngine } from '../layout/CytoscapeLayoutEngine.js';
 import { LayoutSwitcher } from '../layout/LayoutSwitcher.js';
 import { CytoscapeRenderer } from '../render/CytoscapeRenderer.js';
+import { WheelGestures } from '../render/WheelGestures.js';
 import { Canvas } from '../ui/Canvas.js';
 import { ContextMenu } from '../ui/ContextMenu.js';
 import { DocModal } from '../ui/DocModal.js';
@@ -20,6 +21,7 @@ import { ViewService } from './ViewService.js';
 import { UmlNotation } from '../notation/UmlNotation.js';
 import { RecipeSimplifier } from '../derive/RecipeSimplifier.js';
 import { AutoSection } from '../ui/AutoSection.js';
+import { Splitter } from '../ui/Splitter.js';
 import { UrlSync } from './UrlSync.js';
 import { Toast } from '../ui/Toast.js';
 
@@ -96,6 +98,7 @@ export class App {
     }
     const engine = new LayoutSwitcher(choices, storage);
     const reduceMotion = this.#window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const gestures = new WheelGestures(storage);
     const makeRenderer = (container, handlers) =>
       new CytoscapeRenderer(
         this.#window.cytoscape,
@@ -104,6 +107,7 @@ export class App {
         handlers,
         notation,
         reduceMotion ? 0 : 450,
+        gestures,
       );
     const toast = new Toast(doc);
     const say = (text) => toast.show(text);
@@ -114,14 +118,44 @@ export class App {
       docs,
       menu,
       canvas,
-      new Toolbar(get('toolbar'), store, bus, canvas, toggleSidebar, engine),
+      new Toolbar(get('toolbar'), store, bus, canvas, toggleSidebar, engine, gestures),
       new TreeView(get('tree'), store, bus, views, menu),
-      new EntityPanel(get('entity'), store, bus, views, docs),
+      new EntityPanel(get('entity'), store, bus, views, docs, storage),
       new ExclusionList(get('excluded'), store, bus, get('excluded-summary')),
       new RecipePanel(get('recipe'), store, bus, views),
       new Legend(get('legend'), store, bus),
     ];
     for (const c of components) c.mount();
+    const sidebar = get('sidebar');
+    new Splitter(
+      get('splitter'),
+      {
+        host: get('main'),
+        variable: '--sidebar-width',
+        axis: 'x',
+        key: 'doxythings.sidebar',
+        min: 220,
+        max: () => this.#window.innerWidth * 0.7,
+        start: () => get('main').getBoundingClientRect().left,
+        size: () => sidebar.getBoundingClientRect().width,
+      },
+      storage,
+    ).start();
+    const tree = get('tree');
+    new Splitter(
+      get('tree-splitter'),
+      {
+        host: sidebar,
+        variable: '--tree-max',
+        axis: 'y',
+        key: 'doxythings.tree',
+        min: 60,
+        max: () => sidebar.getBoundingClientRect().height - 120,
+        start: () => tree.getBoundingClientRect().top,
+        size: () => tree.getBoundingClientRect().height,
+      },
+      storage,
+    ).start();
     new AutoSection(get('selected-section'), () => store.selection.ids.length === 0).start(store);
     new AutoSection(get('excluded-section'), () => !store.recipe.rules.some((r) => r.op === 'exclude')).start(store);
 

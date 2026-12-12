@@ -45,6 +45,9 @@ export class UrlSync {
   /** Whether the recipe is being changed to follow the browser, not the user. @type {boolean} */
   #applying = false;
 
+  /** The undo depth when the browser's history was last brought up to date. @type {number} */
+  #depth = 0;
+
   /** How many popstate events come from history moves this class made itself. @type {number} */
   #skipPops = 0;
 
@@ -87,8 +90,13 @@ export class UrlSync {
    */
   start() {
     this.#window.history.replaceState(this.#entry(), '');
-    this.#store.subscribe((s, change) => {
-      if (change.recipe && !this.#applying) this.#record();
+    // A step is anything that can be undone: a recipe change, or going to an
+    // entity through a link, which may change only the selection.
+    this.#depth = this.#bus.depth;
+    this.#store.subscribe(() => {
+      if (this.#applying || this.#bus.depth === this.#depth) return;
+      this.#depth = this.#bus.depth;
+      this.#record();
     });
     this.#window.addEventListener('popstate', (e) => this.#popped(e.state));
     this.#window.addEventListener('hashchange', () => {
@@ -160,6 +168,7 @@ export class UrlSync {
       while (this.#bus.depth < state.depth && this.#bus.canRedo) this.#bus.redo();
     } finally {
       this.#applying = false;
+      this.#depth = this.#bus.depth;
     }
   }
 
@@ -174,6 +183,7 @@ export class UrlSync {
       this.#bus.execute(new ReplaceRecipeCommand(recipe));
     } finally {
       this.#applying = false;
+      this.#depth = this.#bus.depth;
     }
     this.#window.history.replaceState(this.#entry(), '', this.#address());
   }

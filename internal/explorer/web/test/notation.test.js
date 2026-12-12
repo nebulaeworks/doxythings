@@ -78,3 +78,11 @@ test('every kind with a style differs from every other', () => {
       assert.ok(look(kinds[i]) !== look(kinds[j]) || colourOf(kinds[i]) !== colourOf(kinds[j]), `${kinds[i]} and ${kinds[j]}`);
   assert.equal(RelationStyle.of('mystery', 'behaviour').colour, '--edge-behaviour');
 });
+
+test('parameter types are split at the top level only', () => {
+  assert.deepEqual(UmlText.parameterTypes('void (std::map<int, int>, double) const'), ['std::map<int, int>', 'double']);
+  assert.deepEqual(UmlText.parameterTypes('int ()'), []);
+  assert.deepEqual(UmlText.parameterTypes('int (void)'), []);
+  assert.deepEqual(UmlText.parameterTypes('void (void (*)(int, int), char)'), ['void (*)(int, int)', 'char']);
+  assert.deepEqual(UmlText.parameterTypes(''), []);
+});

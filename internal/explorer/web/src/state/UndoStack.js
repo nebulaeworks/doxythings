@@ -1,30 +1,36 @@
 /**
- * The recipes the user has moved through, so a change can be undone and
- * redone.
+ * The states the user has moved through, so a change can be undone and
+ * redone: each is a recipe and the selection that went with it.
  */
 export class UndoStack {
-  /** The recipes before the current one, oldest first. @type {Recipe[]} */
+  /**
+   * One state: a recipe and a selection.
+   *
+   * @typedef {{recipe: Recipe, selection: Selection}} Snapshot
+   */
+
+  /** The states before the current one, oldest first. @type {Snapshot[]} */
   #past = [];
 
-  /** The recipes undone, most recently undone last. @type {Recipe[]} */
+  /** The states undone, most recently undone last. @type {Snapshot[]} */
   #future = [];
 
   /**
-   * Remember a recipe that is about to be replaced. Anything that could have
+   * Remember a state that is about to be replaced. Anything that could have
    * been redone is forgotten.
    *
-   * @param {Recipe} recipe The recipe being replaced.
+   * @param {Snapshot} state The state being replaced.
    */
-  record(recipe) {
-    this.#past.push(recipe);
+  record(state) {
+    this.#past.push(state);
     this.#future = [];
   }
 
   /**
    * Step back.
    *
-   * @param {Recipe} current The current recipe, kept so it can be redone.
-   * @return {?Recipe} The previous recipe, or null when there is none.
+   * @param {Snapshot} current The current state, kept so it can be redone.
+   * @return {?Snapshot} The previous state, or null when there is none.
    */
   undo(current) {
     if (this.#past.length === 0) return null;
@@ -35,8 +41,8 @@ export class UndoStack {
   /**
    * Step forward again.
    *
-   * @param {Recipe} current The current recipe, kept so it can be undone.
-   * @return {?Recipe} The recipe that was undone, or null when there is none.
+   * @param {Snapshot} current The current state, kept so it can be undone.
+   * @return {?Snapshot} The state that was undone, or null when there is none.
    */
   redo(current) {
     if (this.#future.length === 0) return null;
@@ -56,7 +62,7 @@ export class UndoStack {
   /**
    * Whether there is anything to undo.
    *
-   * @return {boolean} True when a previous recipe is remembered.
+   * @return {boolean} True when a previous state is remembered.
    */
   get canUndo() {
     return this.#past.length > 0;

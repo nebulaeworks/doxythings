@@ -10,10 +10,11 @@
 <header id="toolbar" class="toolbar"></header>
 <main id="main">
   <aside id="sidebar" aria-label="Controls">
-    <section class="section tree-section">
-      <h2>Entities</h2>
+    <details id="tree-section" class="section tree-section" open>
+      <summary>Entities</summary>
       <div id="tree" class="tree-host"></div>
-    </section>
+      <div id="tree-splitter" class="splitter-h" role="separator" aria-orientation="horizontal" aria-label="Entity list height: drag, or use the arrow keys; double-click to reset" tabindex="0"></div>
+    </details>
     <div class="panes">
       <details id="selected-section" class="section">
         <summary>Selected</summary>
@@ -23,16 +24,17 @@
         <summary id="excluded-summary">Excluded</summary>
         <div id="excluded"></div>
       </details>
-      <details open class="section">
+      <details id="recipe-section" class="section">
         <summary>Recipe</summary>
         <div id="recipe"></div>
       </details>
       <details class="section">
-        <summary>Legend</summary>
+        <summary>Help</summary>
         <div id="legend"></div>
       </details>
     </div>
   </aside>
+  <div id="splitter" class="splitter" role="separator" aria-orientation="vertical" aria-label="Sidebar width: drag, or use the arrow keys; double-click to reset" tabindex="0"></div>
   <div id="canvas" class="canvas" role="application" aria-label="Code graph"></div>
 </main>
 <div id="menu" class="menu-layer" hidden></div>

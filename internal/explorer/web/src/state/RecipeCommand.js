@@ -52,7 +52,7 @@ export class RecipeCommand extends Command {
     let after = this.change(before, store.graph);
     if (this.simplifies) after = RecipeCommand.#simplifier.simplify(after, store.graph);
     if (after.equals(before)) return;
-    undo.record(before);
+    undo.record({ recipe: before, selection: store.selection });
     store.setRecipe(after);
   }
 }

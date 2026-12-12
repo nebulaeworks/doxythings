@@ -27,11 +27,18 @@ export class Entity {
   /** Where the entity is defined, or null. @type {?{file: string, line: number, endLine: ?number}} */
   loc;
 
-  /** Documentation links, or null. @type {?{brief: ?string, href: ?string}} */
+  /**
+   * Documentation, or null: brief, details, params and tparams (name, text,
+   * dir), returns, throws (type, text), notes (kind, text) and href.
+   * @type {?object}
+   */
   doc;
 
-  /** A function's type as the language writes it, such as "double (int) const"; or "". @type {string} */
+  /** The declared type as the language writes it: a function's, such as "double (int) const", or a variable's; or "". @type {string} */
   sig;
+
+  /** A function's parameters, in order, with their names when known. @type {Array<{name: string, type: string}>} */
+  params;
 
   /** Free labels such as "public-api" or "test". @type {string[]} */
   tags;
@@ -55,6 +62,7 @@ export class Entity {
     this.loc = data.loc ?? null;
     this.doc = data.doc ?? null;
     this.sig = data.sig ?? '';
+    this.params = (data.params ?? []).map((p) => ({ name: p.name ?? '', type: p.type ?? '' }));
     this.tags = data.tags ?? [];
     this.attrs = data.attrs ?? {};
     Object.freeze(this);

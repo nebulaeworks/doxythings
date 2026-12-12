@@ -1,6 +1,8 @@
 import { Component } from './Component.js';
 import { Dom } from './Dom.js';
 import { SearchBox } from './SearchBox.js';
+import { WheelGestures } from '../render/WheelGestures.js';
+import { IconSwitch } from './IconSwitch.js';
 
 /**
  * The bar across the top: the sidebar toggle, the search box and the buttons
@@ -16,6 +18,9 @@ export class Toolbar extends Component {
   /** Shows or hides the sidebar. @type {function(): void} */
   #toggleSidebar;
 
+  /** Decides what scrolling over the picture does, or null. @type {?WheelGestures} */
+  #gestures;
+
   /**
    * Create the toolbar.
    *
@@ -25,9 +30,12 @@ export class Toolbar extends Component {
    * @param {Canvas} canvas The picture.
    * @param {function(): void} toggleSidebar Shows or hides the sidebar.
    * @param {LayoutSwitcher} layouts Chooses which layout engine is used.
+   * @param {?WheelGestures} [gestures] Decides what scrolling does; null
+   * leaves out the Scroll choice.
    */
-  constructor(root, store, bus, canvas, toggleSidebar, layouts) {
+  constructor(root, store, bus, canvas, toggleSidebar, layouts, gestures = null) {
     super(root, store, bus);
+    this.#gestures = gestures;
     this.#layouts = layouts;
     this.#canvas = canvas;
     this.#toggleSidebar = toggleSidebar;
@@ -85,6 +93,24 @@ export class Toolbar extends Component {
           ),
         ),
       ),
+      this.#gestures ? this.#deviceSwitch() : null,
     );
   }
+
+  /**
+   * The switch between a mouse and a trackpad: two icons, one pressed. With a
+   * mouse the wheel zooms; with a trackpad two fingers pan. Pinching, or
+   * Ctrl+scrolling, zooms with either.
+   *
+   * @return {HTMLElement} The switch.
+   */
+  #deviceSwitch() {
+    const gestures = this.#gestures;
+    const choices = WheelGestures.CHOICES.map(({ id, label }) => ({ id, label, icon: id }));
+    const toggle = new IconSwitch('Scrolling: mouse or trackpad', choices, gestures.device, (id) => gestures.choose(id));
+    gestures.onChange((device) => toggle.show(device));
+    toggle.element.classList.add('device-switch');
+    return toggle.element;
+  }
+
 }

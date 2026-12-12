@@ -99,3 +99,26 @@ test('an exclude of something already hidden goes; overrides stay even when idle
   bus.execute(new AddRuleCommand(new RelationsRule(m('shapes::Canvas'), [], ['throws'])));
   assert.ok(ops(store).includes('relations shapes::Canvas'), 'a per-entity override is a setting and stays');
 });
+
+test('following a link is a step that undo takes back, selection and all', async () => {
+  const { NavigateCommand } = await import('../src/state/NavigateCommand.js');
+  const { SelectCommand } = await import('../src/state/SelectCommand.js');
+  const { ViewDeriver } = await import('../src/derive/ViewDeriver.js');
+  const { store, bus } = session([expand('shapes')]);
+  const view = () => new ViewDeriver().derive(store.graph, store.recipe);
+  const id = (q) => store.graph.entities.find((e) => e.qname === q).id;
+  bus.execute(new SelectCommand(id('shapes::Canvas')));
+  assert.equal(bus.depth, 0, 'a plain click is not a step');
+  bus.execute(new NavigateCommand(id('shapes::Shape'), view()));
+  assert.deepEqual(store.selection.ids, [id('shapes::Shape')]);
+  assert.equal(bus.depth, 1, 'a link is, even when nothing needs revealing');
+  bus.execute(new NavigateCommand(id('shapes::Canvas::total'), view()));
+  assert.ok(ops(store).includes('expand shapes::Canvas'), 'a link reveals what it points at');
+  bus.undo();
+  assert.deepEqual(store.selection.ids, [id('shapes::Shape')], 'undo goes back to where the link was followed from');
+  assert.deepEqual(ops(store), ['expand shapes']);
+  bus.undo();
+  assert.deepEqual(store.selection.ids, [id('shapes::Canvas')]);
+  bus.redo();
+  assert.deepEqual(store.selection.ids, [id('shapes::Shape')], 'and redo follows it again');
+});

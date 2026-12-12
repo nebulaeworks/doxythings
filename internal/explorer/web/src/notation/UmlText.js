@@ -56,6 +56,33 @@ export class UmlText {
   }
 
   /**
+   * The types of a function's parameters, from its type.
+   *
+   * @param {string} sig The function's type, such as
+   * "void (std::map<int, int>, double) const".
+   * @return {string[]} The parameter types, such as
+   * ["std::map<int, int>", "double"]; empty when it takes none.
+   */
+  static parameterTypes(sig) {
+    const { params } = UmlText.splitSignature(sig);
+    if (!params) return [];
+    const out = [];
+    let depth = 0;
+    let current = '';
+    for (const ch of params.slice(1)) {
+      if (depth === 0 && ch === ')') break;
+      if ('<([{'.includes(ch)) depth++;
+      if ('>)]}'.includes(ch)) depth--;
+      if (depth === 0 && ch === ',') {
+        out.push(current.trim());
+        current = '';
+      } else current += ch;
+    }
+    if (current.trim()) out.push(current.trim());
+    return out.filter((t) => t !== 'void');
+  }
+
+  /**
    * A member written as a UML attribute or operation, or a type written with
    * its stereotype. Entities without an access level, such as free functions,
    * get no visibility mark.

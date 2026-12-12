@@ -77,3 +77,11 @@ test('the loader rejects bad files', () => {
   assert.throws(() => GraphLoader.fromData(dangling), /missing endpoint/);
   assert.throws(() => GraphLoader.fromGlobal({}), /no graph data/);
 });
+
+test('relation kinds read both ways', () => {
+  const g = fixtureGraph();
+  assert.equal(g.relationLabel('calls'), 'calls');
+  assert.equal(g.relationInverse('calls'), 'called by');
+  assert.equal(g.relationInverse('owns'), 'owned by');
+  assert.equal(g.relationInverse('mystery'), '← mystery', 'a kind with no reverse name gets an arrow back');
+});
