@@ -180,6 +180,12 @@ func TestFixtureEntities(t *testing.T) {
 	check("shapes::(anonymous)::counter", "variable", "", "internal")
 	check("shapes::(anonymous)::bump", "function", "", "internal")
 	check("shapes::twice", "function-template", "", "", "template")
+	for q, want := range map[string]string{"shapes::Canvas::shapes_": "std::vector<std::unique_ptr<Shape>>",
+		"shapes::(anonymous)::counter": "int"} {
+		if got := by[q].Sig; got != want {
+			t.Errorf("%s: sig = %q, want %q", q, got, want)
+		}
+	}
 	if by["shapes::Canvas::total"].Parent != "c:shapes::Canvas" {
 		t.Errorf("Canvas::total parent = %q", by["shapes::Canvas::total"].Parent)
 	}

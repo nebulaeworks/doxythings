@@ -162,7 +162,8 @@
         "file": "fixture.cpp",
         "line": 56,
         "endLine": 56
-      }
+      },
+      "sig": "int"
     },
     {
       "id": "c:shapes::Canvas",
@@ -215,7 +216,8 @@
         "file": "fixture.cpp",
         "line": 51,
         "endLine": 51
-      }
+      },
+      "sig": "Shape *"
     },
     {
       "id": "v:shapes::Canvas::label_",
@@ -228,7 +230,8 @@
         "file": "fixture.cpp",
         "line": 49,
         "endLine": 49
-      }
+      },
+      "sig": "std::shared_ptr\u003cLabel\u003e"
     },
     {
       "id": "f:_ZN6shapes6Canvas7observeEPNS_6CircleE",
@@ -269,7 +272,8 @@
         "file": "fixture.cpp",
         "line": 48,
         "endLine": 48
-      }
+      },
+      "sig": "std::vector\u003cstd::unique_ptr\u003cShape\u003e\u003e"
     },
     {
       "id": "v:shapes::Canvas::title_",
@@ -282,7 +286,8 @@
         "file": "fixture.cpp",
         "line": 52,
         "endLine": 52
-      }
+      },
+      "sig": "Label"
     },
     {
       "id": "f:_ZNK6shapes6Canvas5totalEv",
@@ -312,7 +317,8 @@
         "file": "fixture.cpp",
         "line": 50,
         "endLine": 50
-      }
+      },
+      "sig": "Circle *"
     },
     {
       "id": "c:shapes::Circle",
@@ -382,7 +388,8 @@
         "file": "fixture.cpp",
         "line": 23,
         "endLine": 23
-      }
+      },
+      "sig": "double"
     },
     {
       "id": "c:shapes::Label",
@@ -438,7 +445,8 @@
         "file": "fixture.cpp",
         "line": 32,
         "endLine": 32
-      }
+      },
+      "sig": "std::string"
     },
     {
       "id": "c:shapes::Shape",

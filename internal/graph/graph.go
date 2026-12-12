@@ -114,7 +114,10 @@ type Entity struct {
 	Loc *Location `json:"loc,omitempty"`
 	/** Doc links to documentation. */
 	Doc *Doc `json:"doc,omitempty"`
-	/** Sig is a function's type as written by the language, such as "double (int) const". */
+	/**
+	 * Sig is the declared type as the language writes it: a function's type,
+	 * such as "double (int) const", or a variable's, such as "std::size_t".
+	 */
 	Sig string `json:"sig,omitempty"`
 	/** Tags are free labels such as "public-api" or "test". */
 	Tags []string `json:"tags,omitempty"`

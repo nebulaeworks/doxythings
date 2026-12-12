@@ -331,7 +331,7 @@ func (x *extractor) field(n *Node, sc scopeFrame) {
 		return
 	}
 	key := "v:" + qualify(sc.qname, n.Name)
-	if !x.declare(n, key, "field", n.Name, sc, nil, "") {
+	if !x.declare(n, key, "field", n.Name, sc, nil, writtenType(n.Type)) {
 		return
 	}
 	x.ids[n.ID] = key
@@ -356,11 +356,24 @@ func (x *extractor) variable(n *Node, sc scopeFrame) {
 	if n.StorageClass == "static" {
 		attrs["static"] = true
 	}
-	if !x.declare(n, key, "variable", n.Name, sc, attrs, "") {
+	if !x.declare(n, key, "variable", n.Name, sc, attrs, writtenType(n.Type)) {
 		return
 	}
 	x.ids[n.ID] = key
 	x.typeUses(key, sc.qname, n.Pos, x.cfg.Ownership.FieldUses(ParseType(n.Type.Text())))
+}
+
+/**
+ * writtenType returns a variable's type as the code spells it.
+ *
+ * @param t The type, or nil.
+ * @return The type as written, or "" when there is none.
+ */
+func writtenType(t *TypeInfo) string {
+	if t == nil {
+		return ""
+	}
+	return t.QualType
 }
 
 /**
