@@ -746,11 +746,13 @@ try {
   await evaluate("document.querySelector('#code .icon-choice[data-choice=flowchart]').click()"); await sleep(1500);
   assert.equal(await evaluate("localStorage.getItem('doxythings.code-mode')"), 'flowchart', 'the choice is remembered');
   const kinds = await evaluate(`${codeCy}.nodes().map((n) => n.data('kind'))`);
-  assert.deepEqual(kinds, ['start', 'do', 'loop-frame', 'do', 'next', 'return'], `the flowchart's steps: ${kinds}`);
+  assert.deepEqual(kinds, ['start', 'do', 'loop-frame', 'do', 'next', 'return', 'rule'], `the flowchart's steps, and the line under the loop's title: ${kinds}`);
+  const rule = await evaluate(`(() => { const cy = ${codeCy}; const f = cy.nodes('[kind = "loop-frame"]').boundingBox(); const r = cy.nodes('[kind = "rule"]').boundingBox(); return r.w >= f.w - 4 && r.y1 > f.y1 && r.y2 < f.y2; })()`);
+  assert.ok(rule, 'which runs across the frame');
   assert.ok(await evaluate(`${codeCy}.edges().some((e) => e.data('label') === 'done' && e.source().data('kind') === 'loop-frame')`), 'the loop is left from its frame when it is done');
-  assert.deepEqual(await evaluate(`${codeCy}.nodes().map((n) => n.data('cov'))`), ['', 'run', '', 'run', '', 'run'], 'every step of total ran in the tests; the start, the loop and next iteration are not tinted');
+  assert.deepEqual(await evaluate(`${codeCy}.nodes('[kind != "rule"]').map((n) => n.data('cov'))`), ['', 'run', '', 'run', '', 'run'], 'every step of total ran in the tests; the start, the loop and next iteration are not tinted');
   await evaluate("document.querySelector('#code button.tool.untested').click()"); await sleep(1200);
-  assert.ok(await evaluate(`${codeCy}.nodes().every((n) => n.data('cov') === '')`), 'and the button takes the tints away');
+  assert.ok(await evaluate(`${codeCy}.nodes('[kind != "rule"]').every((n) => n.data('cov') === '')`), 'and the button takes the tints away');
   await evaluate("document.querySelector('#code button.tool.untested').click()"); await sleep(1200);
   const inView = await evaluate(`(() => { const cy = ${codeCy}; const bb = cy.elements().boundingBox(), ex = cy.extent(); return bb.x1 >= ex.x1 - 5 && bb.x2 <= ex.x2 + 5 && bb.y1 >= ex.y1 - 5 && bb.y2 <= ex.y2 + 5; })()`);
   assert.ok(inView, 'and fits the panel');

@@ -15,9 +15,10 @@
  *   is done, or by a break; a loop that never ends by itself, such as
  *   while (true), has no such way. A do-while asks its question in the
  *   box at the foot.
- * - A try block sits in a frame, and its handlers hang off the frame: any
- *   of it may throw. A throw inside it leads to the handler that catches
- *   its type.
+ * - A try block sits in a frame, and its handlers hang off the frame by
+ *   dashed ways: any of it may throw. Each handler is a frame titled with
+ *   its catch, its steps inside. A throw inside the try block leads to the
+ *   handler that catches its type.
  * - A case of a switch runs on into the next unless it ends in a break or
  *   return.
  *
@@ -38,7 +39,7 @@ export class Flowchart {
   /** The boxes made so far. @type {Array<{id: string, kind: string, label: string, lines: ?number[], parent: ?string}>} */
   #nodes = [];
 
-  /** The ways made so far. @type {Array<{id: string, from: string, to: string, label: string, main: boolean}>} */
+  /** The ways made so far. @type {Array<{id: string, from: string, to: string, label: string, main: boolean, caught: boolean}>} */
   #edges = [];
 
   /** The source, or null when the site has none. @type {?SourceText} */
@@ -75,11 +76,13 @@ export class Flowchart {
    * @param {?SourceText} source The file it is defined in, or null for
    * boxes that only say what kind of step they are.
    * @return {{nodes: Array<{id: string, kind: string, label: string, lines: ?number[], parent: ?string, exits: boolean, quiet: boolean}>, edges: Array<{id: string, from: string, to: string, label: string, main: boolean}>}}
-   * The boxes, each with its kind (start, end, do, if, switch, catch,
-   * return, throw, jump, next, loop-frame or try-frame), label, source
+   * The boxes, each with its kind (start, end, do, if, switch,
+   * return, throw, jump, next, loop-frame, try-frame or catch-frame),
+   * label, source
    * lines and the frame it sits in; whether it is a way out of the
    * function; and whether it only declares or discards. Then the ways
-   * between them, labelled where there is a choice, the main ones marked.
+   * between them, labelled where there is a choice, the main ones marked;
+   * a way to a handler is marked caught.
    */
   static build(entity, source) {
     return new Flowchart(entity, source).#build(entity);
@@ -130,7 +133,7 @@ export class Flowchart {
       if (p.from === null) continue; // the top of a loop's frame
       const label = p.label ?? '';
       if (this.#edges.some((e) => e.from === p.from && e.to === to && e.label === label)) continue;
-      this.#edges.push({ id: `e${this.#edges.length}`, from: p.from, to, label, main: p.main ?? false });
+      this.#edges.push({ id: `e${this.#edges.length}`, from: p.from, to, label, main: p.main ?? false, caught: p.caught ?? false });
     }
   }
 
@@ -151,7 +154,7 @@ export class Flowchart {
   /**
    * Draw steps inside a new frame.
    *
-   * @param {string} kind "loop-frame" or "try-frame".
+   * @param {string} kind "loop-frame", "try-frame" or "catch-frame".
    * @param {string} label The frame's title.
    * @param {?object} step The step the title shows, for its lines, or
    * null.
@@ -358,8 +361,11 @@ export class Flowchart {
   }
 
   /**
-   * Draw a try block in a frame with its handlers hanging off the frame,
-   * and lead each throw inside it to the handler that catches it. A throw
+   * Draw a try block in a frame with its handlers hanging off it, each a
+   * frame of its own titled with its catch, holding the handler's steps,
+   * and reached by a dashed way; a handler that does nothing says it
+   * ignores what it catches. Each throw inside leads to the handler that
+   * catches it. A throw
    * no handler here catches is left to an enclosing try block, or leaves
    * the function.
    *
@@ -381,20 +387,26 @@ export class Flowchart {
     }
     const handlers = [];
     for (const c of step.cases ?? []) {
-      const text = Flowchart.#tidy(this.#text(c));
-      const handler = this.#node('catch', this.#mark(text) || 'catch', c);
-      handlers.push({ id: handler, text });
-      this.#link([{ from: frame, label: 'throws' }], handler);
-      out.push(...this.#seq(c.body, [{ from: handler, label: '' }], jumps));
+      const text = Flowchart.#tidy(this.#text(c)) || 'catch';
+      const after = this.#framed('catch-frame', text, c, (handler) => {
+        this.#link([{ from: frame, label: '', caught: true }], handler);
+        handlers.push({ id: handler, text });
+        const body = this.#seq(c.body, [Flowchart.#TOP], jumps);
+        if (!body.includes(Flowchart.#TOP)) return body;
+        // A handler that does nothing is left from its frame.
+        if (!c.body?.length) this.#nodes.find((n) => n.id === handler).label = `${text}\nignored`;
+        return [...body.filter((p) => p !== Flowchart.#TOP), { from: handler, label: '' }];
+      });
+      out.push(...after);
     }
     for (const t of throws) {
       const handler = handlers.find((h) => Flowchart.#catches(h.text, t.type));
-      if (handler) {
-        this.#nodes.find((n) => n.id === t.id).exits = false;
-        this.#link([{ from: t.id, label: '' }], handler.id);
-      } else {
+      if (!handler) {
         this.#tries.at(-1)?.push(t);
+        continue;
       }
+      this.#nodes.find((n) => n.id === t.id).exits = false;
+      this.#link([{ from: t.id, label: '' }], handler.id);
     }
     return out;
   }

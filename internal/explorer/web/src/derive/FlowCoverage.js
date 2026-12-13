@@ -4,7 +4,8 @@
  * outcomes; and which ways between steps the tests certainly never took.
  *
  * A way is only called untaken when that is certain: when the step it
- * leads from, or the step it leads to, never ran. Which of several ways
+ * leads from, or the step it leads to, never ran; a handler's frame never
+ * ran when its catch line did not. Which of several ways
  * into a step that did run was taken cannot be told from line counts, so
  * those are left alone rather than guessed.
  */

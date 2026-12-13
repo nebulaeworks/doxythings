@@ -298,8 +298,8 @@ export class CodeView extends Component {
         this.#showCalls(id);
       },
       activate: (id) => {
-        const node = this.#chart?.nodes.find((n) => n.id === id);
-        if (node?.lines) this.show('code', node.lines);
+        const part = this.#chart?.nodes.find((n) => n.id === id) ?? this.#chart?.edges.find((e) => e.id === id);
+        if (part?.lines) this.show('code', part.lines);
       },
     });
     if (this.#chart !== null) await this.#renderer.show(this.#chart, this.#flowCoverage());

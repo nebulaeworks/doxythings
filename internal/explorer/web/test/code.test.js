@@ -127,7 +127,7 @@ test('the way that carries on is the main line, and an else-if chain is a ladder
   assert.ok(!isMain(checked, 'x == 3? -yes-> return 1'));
 });
 
-test('a switch runs a case on into the next unless it breaks, and a try block is a frame its handlers hang off', () => {
+test('a switch runs a case on into the next unless it breaks, and a try block is a frame its handlers hang off, each a frame of its own', () => {
   const chart = Flowchart.build(byName(graph, 'flow::every'), source);
   const w = ways(chart);
   for (const way of [
@@ -136,18 +136,24 @@ test('a switch runs a case on into the next unless it breaks, and a try block is
     'x = 6 -> return 0',
     'switch (x) -default-> return 0',
     'x = 5 -> g(1)',
-    'try -throws-> catch (int e)',
-    'try -throws-> catch (...)',
-    'catch (int e) -> throw',
+    'try -> catch (int e)',
+    'try -> catch (...) ignored',
     'g(1) -> auto twice = [&](int z) { if (z) return 1; return 2; }',
-    'catch (...) -> auto twice = [&](int z) { if (z) return 1; return 2; }',
+    'catch (...) ignored -> auto twice = [&](int z) { if (z) return 1; return 2; }',
   ])
     assert.ok(w.includes(way), `missing ${way}\n${w.join('\n')}`);
   assert.ok(!w.some((x) => x.startsWith('switch (x) -other->')), 'a switch with a default has no other way');
   const node = (label) => chart.nodes.find((n) => n.label === label);
   assert.equal(node('try').kind, 'try-frame');
   assert.equal(node('g(1)').parent, node('try').id, 'the try block is in the frame');
-  assert.equal(node('catch (int e)').parent, null, 'its handlers are not');
+  const handler = node('catch (int e)');
+  assert.equal(handler.kind, 'catch-frame', 'a handler is a frame titled with its catch');
+  assert.equal(node('throw').parent, handler.id, 'holding its steps');
+  assert.ok(!w.some((x) => x.endsWith('-> throw')), 'the first of which starts the frame');
+  const catchLine = source.lines.findIndex((l) => l.includes('catch (int e)')) + 1;
+  assert.deepEqual(handler.lines, [catchLine, catchLine], 'whose lines are the catch’s');
+  assert.ok(chart.edges.filter((e) => e.to === handler.id).every((e) => e.caught), 'reached by a way marked caught');
+  assert.equal(node('catch (...)\nignored').kind, 'catch-frame', 'a handler that does nothing says so, and is left from its frame');
   assert.ok(node('throw').exits, 'a rethrow leaves the function');
   assert.ok(!w.some((x) => x.startsWith('throw ->')), 'and leads nowhere in it');
 });
@@ -173,8 +179,10 @@ test('a throw leads to the handler that catches its type, or out through the enc
     '            if (x) throw std::invalid_argument("x");',
     '            throw Other{};',
     '        } catch (const std::invalid_argument &e) {',
+    '            log(1);',
     '        }',
     '    } catch (...) {',
+    '        log(2);',
     '    }',
     '}',
   ].join('\n');
@@ -185,15 +193,18 @@ test('a throw leads to the handler that catches its type, or out through the enc
   const inner = {
     k: 'try',
     body: [{ k: 'if', s: at('if (x) '), body: [{ k: 'throw', s: at('throw std::invalid_argument("x");') }] }, { k: 'throw', s: at('throw Other{};') }],
-    cases: [{ k: 'catch', s: at('catch (const std::invalid_argument &e) '), body: [] }],
+    cases: [{ k: 'catch', s: at('catch (const std::invalid_argument &e) '), body: [{ k: 'do', s: at('log(1);') }] }],
   };
-  const f = { name: 'f', params: [{ name: 'x', type: 'int' }], def: { line: 1 }, flow: [{ k: 'try', body: [inner], cases: [{ k: 'catch', s: at('catch (...) '), body: [] }] }] };
+  const f = { name: 'f', params: [{ name: 'x', type: 'int' }], def: { line: 1 }, flow: [{ k: 'try', body: [inner], cases: [{ k: 'catch', s: at('catch (...) '), body: [{ k: 'do', s: at('log(2);') }] }] }] };
   const chart = Flowchart.build(f, new SourceText(code));
   const w = ways(chart);
   assert.ok(w.includes('throw std::invalid_argument("x") -> catch (const std::invalid_argument &e)'), w.join('\n'));
   assert.ok(w.includes('throw Other{} -> catch (...)'), 'one the inner handler does not catch goes to the outer');
+  const log = chart.nodes.find((n) => n.label === 'log(1)');
+  assert.equal(chart.nodes.find((n) => n.id === log.parent).label, 'catch (const std::invalid_argument &e)', 'a handler’s title is its catch as written');
   assert.ok(chart.nodes.filter((n) => n.kind === 'throw').every((n) => !n.exits), 'both are caught');
   const frames = chart.nodes.filter((n) => n.kind === 'try-frame');
+  assert.equal(chart.nodes.filter((n) => n.kind === 'catch-frame').length, 2);
   assert.equal(frames.length, 2);
   assert.equal(frames[1].parent, frames[0].id, 'frames nest');
 });
@@ -253,7 +264,7 @@ test('without the source a flowchart still has its shape', () => {
   const chart = Flowchart.build(byName(graph, 'flow::every'), null);
   const kinds = chart.nodes.map((n) => n.kind);
   assert.deepEqual(chart.nodes.filter((n) => n.kind === 'loop-frame').map((n) => n.label), ['for', 'range', 'while', 'do']);
-  const boxes = chart.nodes.filter((n) => !['loop-frame', 'try-frame'].includes(n.kind));
+  const boxes = chart.nodes.filter((n) => !['loop-frame', 'try-frame', 'catch-frame'].includes(n.kind));
   assert.ok(boxes.every((n) => n.label !== ''), 'every box has some text');
   assert.ok(boxes.every((n) => n.kind === 'start' || n.lines === null), 'and no lines but the start');
   assert.ok(chart.nodes.some((n) => n.label === 'if …'));
@@ -327,4 +338,13 @@ test('next iteration is never reached when nothing leading to it ran', () => {
   const into = chart.edges.filter((e) => e.to === next.id);
   assert.ok(into.length > 0 && into.every((e) => cov.untaken.has(e.id)), 'the ways to it were never taken');
   assert.ok(!cov.steps.has(next.id), 'and it is not a step to tint');
+});
+
+test('a handler never run is red, and the way to it untaken, even when it is empty', () => {
+  const chart = Flowchart.build(byName(graph, 'flow::every'), source);
+  const line = (text) => source.lines.findIndex((l) => l.includes(text)) + 1;
+  const ways = chart.edges.filter((e) => e.caught);
+  const cov = FlowCoverage.of(chart, new Map([[line('g(1);'), 2], [line('catch (int e)'), 1], [line('catch (...)'), 0]]), new Map());
+  assert.deepEqual(ways.map((e) => cov.untaken.has(e.id)), [false, true]);
+  assert.deepEqual(ways.map((e) => cov.steps.get(e.to)), ['run', 'never']);
 });

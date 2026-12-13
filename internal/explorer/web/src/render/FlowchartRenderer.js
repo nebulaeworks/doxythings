@@ -4,8 +4,9 @@ import { EdgeRoute } from './EdgeRoute.js';
  * Draws a function's flowchart with Cytoscape, laid out from top to bottom
  * by ELK: decisions as diamonds and everything else as boxes. The start is filled in the accent colour; the ways out of the
  * function, returns and throws nothing catches, are pills with a double
- * border. Loops and try blocks sit in frames titled in their top corner, a
- * loop's with its head; a loop's "next iteration" is a dashed pill at its
+ * border. Loops, try blocks and handlers sit in frames, titled at the top
+ * with a line across under the title: a loop's title is its head, a
+ * handler's its catch. A loop's "next iteration" is a dashed pill at its
  * foot. The ways between boxes are
  * routed around them, the main line kept straight, and labelled at the
  * decision they leave.
@@ -13,6 +14,12 @@ import { EdgeRoute } from './EdgeRoute.js';
 export class FlowchartRenderer {
   /** The font of the boxes' text. @type {string} */
   static FONT = '12px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
+
+  /** The kinds of box that are frames around others. @type {string[]} */
+  static FRAMES = Object.freeze(['loop-frame', 'try-frame', 'catch-frame']);
+
+  /** The space above and below a frame's title, each. @type {number} */
+  static TITLE_GAP = 8;
 
   /** The height of a line of text. @type {number} */
   static LINE = 16;
@@ -58,7 +65,7 @@ export class FlowchartRenderer {
    * variable such as "--ink".
    * @param {{select: function(?string): void, activate: function(string): void}} handlers
    * What to do when a box is clicked (or the background, with null), and
-   * when a box is double-clicked.
+   * when a box or a way is double-clicked.
    * @param {?WheelGestures} [gestures] Decides whether scrolling zooms or
    * pans, as on the main picture; null leaves the wheel to Cytoscape.
    */
@@ -137,7 +144,6 @@ export class FlowchartRenderer {
       },
       { selector: 'node[?quiet]', style: { color: c('--muted'), 'border-style': 'dotted' } },
       { selector: 'node[kind = "throw"], node[kind = "jump"]', style: { 'border-color': c('--warn'), 'border-width': 1.5, color: c('--warn') } },
-      { selector: 'node[kind = "catch"]', style: { 'border-color': c('--warn'), 'border-style': 'dashed' } },
       {
         selector: 'node[?exits]',
         style: { 'corner-radius': 'data(radius)', 'border-style': 'double', 'border-width': 4, 'font-weight': 'bold' },
@@ -154,7 +160,7 @@ export class FlowchartRenderer {
         },
       },
       {
-        selector: 'node[kind = "loop-frame"], node[kind = "try-frame"]',
+        selector: 'node[kind = "loop-frame"], node[kind = "try-frame"], node[kind = "catch-frame"]',
         style: {
           'background-color': c('--hover'),
           'background-opacity': 0.45,
@@ -172,6 +178,13 @@ export class FlowchartRenderer {
       },
       { selector: 'node[kind = "loop-frame"]', style: { 'border-color': c('--accent'), color: c('--accent') } },
       { selector: 'node[kind = "try-frame"]', style: { 'border-color': c('--warn'), 'border-style': 'dashed', color: c('--warn') } },
+      { selector: 'node[kind = "catch-frame"]', style: { 'border-color': c('--warn'), color: c('--warn') } },
+      {
+        // The line under a frame's title, across the frame.
+        selector: 'node[kind = "rule"]',
+        style: { shape: 'rectangle', 'border-width': 0, 'background-color': c('--accent'), label: '', events: 'no', 'z-index': 1, 'z-index-compare': 'manual' },
+      },
+      { selector: 'node[kind = "rule"][frame != "loop-frame"]', style: { 'background-color': c('--warn') } },
       { selector: 'node:selected', style: { 'border-color': c('--accent'), 'border-width': 3 } },
       {
         selector: 'edge',
@@ -193,7 +206,7 @@ export class FlowchartRenderer {
           'z-index-compare': 'manual',
         },
       },
-      { selector: 'edge[label = "throws"]', style: { 'line-style': 'dashed' } },
+      { selector: 'edge[?caught]', style: { 'line-style': 'dashed', 'line-color': c('--warn'), 'target-arrow-color': c('--warn'), color: c('--warn') } },
       { selector: 'node[cov = "run"]', style: { 'background-color': c('--cov-run') } },
       { selector: 'node[cov = "partial"]', style: { 'background-color': c('--cov-partial') } },
       { selector: 'node[cov = "never"]', style: { 'background-color': c('--cov-never') } },
@@ -228,7 +241,7 @@ export class FlowchartRenderer {
       }),
       edges: chart.edges,
     };
-    const framed = (n) => n.kind === 'loop-frame' || n.kind === 'try-frame';
+    const framed = (n) => FlowchartRenderer.FRAMES.includes(n.kind);
     const sizes = new Map(chart.nodes.filter((n) => !framed(n)).map((n) => [n.id, this.#size(n)]));
     const label = (text) => ({ text, width: this.#measure(text, '11px sans-serif') + 6, height: 14 });
     const elkNodes = new Map();
@@ -303,7 +316,7 @@ export class FlowchartRenderer {
               head: framed(n) ? (coverage?.steps.get(n.id) ?? '') : '',
               radius: size.height / 2,
               tx: this.#titleWidth(n.label) + 14,
-              ty: n.label.split('\n').length * FlowchartRenderer.LINE + 10,
+              ty: n.label.split('\n').length * FlowchartRenderer.LINE + FlowchartRenderer.TITLE_GAP,
               ...size,
             },
             position: centres.get(n.id) ?? { x: 0, y: 0 },
@@ -318,10 +331,24 @@ export class FlowchartRenderer {
             source: e.from,
             target: e.to,
             label: e.label,
+            caught: e.caught ?? false,
             offset: Math.max(18, this.#measure(e.label, '11px sans-serif') / 2 + 12),
             untaken: coverage?.untaken.has(e.id) ?? false,
           },
         })),
+      );
+      // A titled frame has a line across it under the title.
+      cy.add(
+        chart.nodes
+          .filter((n) => framed(n) && n.label !== '' && boxes.has(n.id))
+          .map((n) => {
+            const b = boxes.get(n.id);
+            return {
+              group: 'nodes',
+              data: { id: `${n.id}-rule`, kind: 'rule', frame: n.kind, label: '', width: b.width - 1, height: 1 },
+              position: { x: b.x + b.width / 2, y: b.y + FlowchartRenderer.#titleHeight(n.label) },
+            };
+          }),
       );
       for (const e of result.edges ?? []) this.#route(cy, e, centres, boxes);
     });
@@ -339,6 +366,16 @@ export class FlowchartRenderer {
   }
 
   /**
+   * The height of a frame's title area, down to the line under it.
+   *
+   * @param {string} title The title.
+   * @return {number} The height.
+   */
+  static #titleHeight(title) {
+    return title.split('\n').length * FlowchartRenderer.LINE + 2 * FlowchartRenderer.TITLE_GAP;
+  }
+
+  /**
    * The layout options of a frame: room at the top for its title, and at
    * least the title's width.
    *
@@ -347,7 +384,7 @@ export class FlowchartRenderer {
    */
   #frameOptions(frame) {
     const lines = frame.label === '' ? 0 : frame.label.split('\n').length;
-    const top = lines === 0 ? 14 : lines * FlowchartRenderer.LINE + 22;
+    const top = lines === 0 ? 14 : FlowchartRenderer.#titleHeight(frame.label) + 14;
     return {
       'elk.padding': `[top=${top},left=14,bottom=14,right=14]`,
       'elk.nodeSize.constraints': 'MINIMUM_SIZE',
@@ -420,7 +457,7 @@ export class FlowchartRenderer {
     cy.on('tap', (e) => {
       if (e.target === cy) this.#handlers.select(null);
     });
-    cy.on('dbltap', 'node', (e) => this.#handlers.activate(e.target.id()));
+    cy.on('dbltap', 'node, edge', (e) => this.#handlers.activate(e.target.id()));
     return cy;
   }
 
