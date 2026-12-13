@@ -10,7 +10,10 @@ export class Renderer {
    * Create a renderer.
    *
    * @param {RendererHandlers} handlers What to call when the user acts:
-   * select(id, additive), activate(id), context(id, x, y) and background().
+   * select(id, additive), activate(id), context(id, x, y), background(), and
+   * optionally inside(id), for a click on a class's inside view mark, and
+   * hover(id, x, y), told the line under the pointer, or null when it
+   * leaves one.
    */
   constructor(handlers) {
     if (new.target === Renderer) throw new TypeError('Renderer is abstract');
@@ -89,5 +92,22 @@ export class Renderer {
    */
   restyle() {
     throw new Error(`${this.constructor.name} must define restyle`);
+  }
+
+  /**
+   * Put a coloured glow behind some boxes.
+   *
+   * @param {?Map<string, {colour: string, opacity: number}>} glows The glow
+   * of each box, by id; null for none.
+   */
+  underlay(glows) {}
+
+  /**
+   * A picture of the whole view.
+   *
+   * @return {Promise<Blob>} The image.
+   */
+  image() {
+    throw new Error(`${this.constructor.name} must define image`);
   }
 }

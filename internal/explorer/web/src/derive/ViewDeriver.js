@@ -39,7 +39,16 @@ export class ViewDeriver {
       if (node !== null) roots.push(node);
     }
     const edges = new Lifter(graph, nodes, context).edges(recipe.settings);
-    return new View(roots, nodes, edges, stale, context.focused, (e) => context.hiddenReason(e));
+    const certainty = new Set(recipe.settings.certainty);
+    return new View(
+      roots,
+      nodes,
+      edges,
+      stale,
+      context.focused,
+      (e) => context.hiddenReason(e),
+      (r) => context.relationEnabled(r) && certainty.has(r.certainty),
+    );
   }
 
   /**

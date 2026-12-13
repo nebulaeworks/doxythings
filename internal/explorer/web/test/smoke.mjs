@@ -51,8 +51,8 @@ const click = async (x, y, button = 'left', count = 1) => {
 const settle = async () => { for (let i = 0; i < 40; i++) { await sleep(100); if (!(await evaluate("document.querySelector('.status').textContent")).includes('Laying out')) break; } await sleep(350); };
 const status = () => evaluate("document.querySelector('.status').textContent");
 const boxes = async () => Number((await status()).match(/(\d+) boxes/)?.[1]);
-const cyNodes = () => evaluate("document.querySelector('.surface')._cyreg.cy.nodes().map(n => n.id())");
-const nodePoint = (label) => evaluate(`(() => { const cy = document.querySelector('.surface')._cyreg.cy; const n = cy.nodes().filter(x => x.data('label').startsWith(${JSON.stringify(label)})).first(); const r = document.querySelector('.surface').getBoundingClientRect(); const p = n.renderedPosition(); return { x: r.left + p.x, y: r.top + p.y }; })()`);
+const cyNodes = () => evaluate("document.querySelector('#canvas > .surface')._cyreg.cy.nodes().map(n => n.id())");
+const nodePoint = (label) => evaluate(`(() => { const cy = document.querySelector('#canvas > .surface')._cyreg.cy; const n = cy.nodes().filter(x => x.data('label').startsWith(${JSON.stringify(label)})).first(); const r = document.querySelector('#canvas > .surface').getBoundingClientRect(); const p = n.renderedPosition(); return { x: r.left + p.x, y: r.top + p.y }; })()`);
 const treeRow = (name) => evaluate(`(() => { const row = [...document.querySelectorAll('#tree .row')].find(r => r.querySelector('.name').textContent === ${JSON.stringify(name)}); row.scrollIntoView({ block: 'nearest' }); const b = row.getBoundingClientRect(); return { x: b.left + 60, y: b.top + b.height / 2 }; })()`);
 const rules = () => evaluate("[...document.querySelectorAll('#recipe ol.rules li span:first-child')].map(s => s.textContent)");
 const reset = () => evaluate("document.querySelector('#toolbar button.tool.home').click()");
@@ -107,9 +107,25 @@ try {
   const listFold = (name) => `[...document.querySelectorAll('#entity details.fold')].find((d) => d.querySelector(':scope > summary .fold-title')?.textContent.startsWith(${JSON.stringify(name)}))`;
   const groupsOf = (name) => evaluate(`[...(${listFold(name)}?.querySelectorAll('.group > details > summary') ?? [])].map((s) => s.textContent)`);
   const groupBy = (name, how) => evaluate(`${listFold(name)}.querySelector(':scope > summary [data-choice=${how}]').click()`);
+  const usedByCount = async () => Number((await evaluate(`${listFold('Used by')}.querySelector(':scope > summary').textContent`)).match(/\((\d+)\)$/)[1]);
+  const allToggle = (name) => `${listFold(name)}.querySelector(':scope > summary .all-relations button')`;
+  assert.equal(await evaluate(`${allToggle('Uses')}.getAttribute('aria-checked')`), 'true', 'every relation is listed at first, by a toggle on the heading line');
+  const ends = await evaluate(`(() => { const s = ${listFold('Uses')}.querySelector(':scope > summary'); const c = s.querySelector('.list-controls').getBoundingClientRect(); return { gap: s.getBoundingClientRect().right - c.right, title: s.querySelector('.fold-title').getBoundingClientRect().right, start: c.left }; })()`);
+  assert.ok(ends.gap < 4 && ends.start - ends.title > 20, `the toggle and grouping switch sit at the right end of the line: ${JSON.stringify(ends)}`);
+  assert.ok((await evaluate("document.querySelectorAll('#entity li.filtered').length")) > 0, 'those the filters hide are faint');
+  assert.match(await evaluate("document.querySelector('#entity .filtered-note')?.textContent ?? ''"), /^Faint: .*uses type off/, 'and a note says why');
+  const usedByAll = await usedByCount();
+  const usesOpen = await evaluate(`${listFold('Uses')}.open`);
+  await evaluate(`${allToggle('Uses')}.click()`); await sleep(100);
+  assert.equal(await evaluate(`${listFold('Uses')}.open`), usesOpen, 'the toggle does not fold the list');
+  assert.equal(await evaluate(`${allToggle('Used by')}.getAttribute('aria-checked')`), 'false', 'both lists share it');
+  assert.equal(await evaluate("document.querySelectorAll('#entity li.filtered').length"), 0, 'off, the lists follow the filters');
+  assert.ok((await usedByCount()) <= usedByAll);
+  assert.equal(await evaluate("localStorage.getItem('doxythings.relations-scope')"), 'filtered', 'the choice is remembered');
+  await evaluate(`${allToggle('Uses')}.click()`); await sleep(100);
   const kindsPerEntry = await evaluate("[...document.querySelectorAll('#entity details.fold')].filter((d) => /^(Uses|Used by)/.test(d.querySelector('summary').textContent)).flatMap((d) => [...d.querySelectorAll('li .muted')].map((m) => m.textContent.split('×')[0].split(',').length))");
-  assert.equal(await evaluate(`${listFold('Uses')}.querySelectorAll(':scope > summary .icon-switch').length`), 1, 'Uses has its own switch on its heading line');
-  assert.equal(await evaluate(`${listFold('Used by')}.querySelectorAll(':scope > summary .icon-switch').length`), 1, 'and so does Used by');
+  assert.equal(await evaluate(`${listFold('Uses')}.querySelectorAll(':scope > summary .icon-switch:not(.all-relations)').length`), 1, 'Uses has its own switch on its heading line');
+  assert.equal(await evaluate(`${listFold('Used by')}.querySelectorAll(':scope > summary .icon-switch:not(.all-relations)').length`), 1, 'and so does Used by');
   const openBefore = await evaluate(`${listFold('Uses')}.open`);
   await groupBy('Uses', 'relation'); await sleep(100);
   assert.equal(await evaluate(`${listFold('Uses')}.open`), openBefore, 'clicking the switch does not fold the list');
@@ -216,7 +232,7 @@ try {
   assert.ok(!(await evaluate("document.querySelector('#entity').textContent")).includes('null'), 'no stray null text');
   ok('clicking a box on the canvas selects the entity');
 
-  const lit = () => evaluate("(() => { const cy = document.querySelector('.surface')._cyreg.cy; return { edges: cy.edges('.lit').map((e) => e.id()), nodes: cy.nodes('.lit').map((n) => n.data('label')), faded: cy.elements('.faded').length, total: cy.elements().length }; })()");
+  const lit = () => evaluate("(() => { const cy = document.querySelector('#canvas > .surface')._cyreg.cy; return { edges: cy.edges('.lit').map((e) => e.id()), nodes: cy.nodes('.lit').map((n) => n.data('label')), faded: cy.elements('.faded').length, total: cy.elements().length }; })()");
   const ctrlClick = async (pt) => {
     await mouse('mouseMoved', pt.x, pt.y); await sleep(200);
     await mouse('mousePressed', pt.x, pt.y, { button: 'left', clickCount: 1, modifiers: 2 });
@@ -245,7 +261,7 @@ try {
   await click(p.x, p.y, 'left', 1); await click(p.x, p.y, 'left', 2); await settle();
   assert.ok((await rules()).some((r) => r.startsWith('collapse') || r.startsWith('expand') || r.startsWith('focus')), 'a double click drills');
   await reset(); await settle();
-  const top = async () => { const q = await nodePoint('shapes'); const h = await evaluate("document.querySelector('.surface')._cyreg.cy.nodes().filter(n => n.data('label').startsWith('shapes')).first().renderedHeight()"); return { x: q.x, y: q.y - h / 2 + 8 }; };
+  const top = async () => { const q = await nodePoint('shapes'); const h = await evaluate("document.querySelector('#canvas > .surface')._cyreg.cy.nodes().filter(n => n.data('label').startsWith('shapes')).first().renderedHeight()"); return { x: q.x, y: q.y - h / 2 + 8 }; };
   let t = await top();
   await click(t.x, t.y, 'left', 1); await click(t.x, t.y, 'left', 2); await settle();
   const opened = await boxes();
@@ -303,14 +319,14 @@ try {
   await shot('final');
 
   await sleep(500); // let Cytoscape draw, so the edge's route is known
-  const edgePoint = await evaluate(`(() => { const cy = document.querySelector('.surface')._cyreg.cy; const e = cy.edges().filter(x => x.data('kind') === 'inherits').first(); const r = document.querySelector('.surface').getBoundingClientRect(); const pts = [e.sourceEndpoint(), ...(e.segmentPoints() || []), e.targetEndpoint()]; let best = null, len = -1; for (let i = 1; i < pts.length; i++) { const l = Math.hypot(pts[i].x - pts[i-1].x, pts[i].y - pts[i-1].y); if (l > len) { len = l; best = { x: (pts[i].x + pts[i-1].x) / 2, y: (pts[i].y + pts[i-1].y) / 2 }; } } const z = cy.zoom(), p = cy.pan(); return { x: r.left + best.x * z + p.x, y: r.top + best.y * z + p.y }; })()`);
+  const edgePoint = await evaluate(`(() => { const cy = document.querySelector('#canvas > .surface')._cyreg.cy; const e = cy.edges().filter(x => x.data('kind') === 'inherits').first(); const r = document.querySelector('#canvas > .surface').getBoundingClientRect(); const pts = [e.sourceEndpoint(), ...(e.segmentPoints() || []), e.targetEndpoint()]; let best = null, len = -1; for (let i = 1; i < pts.length; i++) { const l = Math.hypot(pts[i].x - pts[i-1].x, pts[i].y - pts[i-1].y); if (l > len) { len = l; best = { x: (pts[i].x + pts[i-1].x) / 2, y: (pts[i].y + pts[i-1].y) / 2 }; } } const z = cy.zoom(), p = cy.pan(); return { x: r.left + best.x * z + p.x, y: r.top + best.y * z + p.y }; })()`);
   await click(edgePoint.x, edgePoint.y); await sleep(250);
   const edgeText = await evaluate("document.querySelector('#entity .edge-info')?.textContent ?? ''");
   assert.match(edgeText, /Inherits|inherits/i, `clicking a line describes it: ${edgeText}`);
   assert.ok(/shapes::Circle/.test(edgeText) && /shapes::Shape/.test(edgeText), 'and names both ends');
   ok('clicking a line explains the relation');
 
-  assert.equal(await evaluate("document.querySelector('.surface')._cyreg.cy.nodes().some(n => n.grabbable())"), false, 'boxes cannot be dragged out of the layout');
+  assert.equal(await evaluate("document.querySelector('#canvas > .surface')._cyreg.cy.nodes().some(n => n.grabbable())"), false, 'boxes cannot be dragged out of the layout');
   ok('boxes are not draggable');
 
   await key('?'); await sleep(100);
@@ -374,11 +390,11 @@ try {
   assert.equal(await evaluate("document.querySelector('.notice').hidden"), true);
   ok('an empty view says why, and Reset recovers');
 
-  const width = () => evaluate("document.querySelector('.surface').getBoundingClientRect().width");
+  const width = () => evaluate("document.querySelector('#canvas > .surface').getBoundingClientRect().width");
   const full = await width();
   await evaluate("document.querySelector('.toolbar button').click()"); await sleep(400);
   assert.ok((await width()) > full + 200, `hiding the sidebar gives the canvas the room: ${full} -> ${await width()}`);
-  assert.equal(await evaluate("document.querySelector('.surface')._cyreg.cy.width() > 1000"), true, 'and the drawing is resized to match');
+  assert.equal(await evaluate("document.querySelector('#canvas > .surface')._cyreg.cy.width() > 1000"), true, 'and the drawing is resized to match');
   await evaluate("document.querySelector('.toolbar button').click()"); await sleep(400);
   assert.equal(Math.round(await width()), Math.round(full));
   const sidebarWidth = () => evaluate("document.querySelector('#sidebar').getBoundingClientRect().width");
@@ -432,7 +448,7 @@ try {
   await menu('shapes', 'Expand'); await menu('Canvas', 'Expand');
   const eye = (name) => evaluate(`(() => { const row = [...document.querySelectorAll('#tree .row')].find((r) => r.querySelector('.name').textContent === ${JSON.stringify(name)}); const b = row.querySelector('.eye'); return { title: b.title, disabled: b.disabled }; })()`);
   const clickEye = (name) => evaluate(`[...document.querySelectorAll('#tree .row')].find((r) => r.querySelector('.name').textContent === ${JSON.stringify(name)}).querySelector('.eye').click()`);
-  const labels = () => evaluate("document.querySelector('.surface')._cyreg.cy.nodes().map((n) => n.data('label'))");
+  const labels = () => evaluate("document.querySelector('#canvas > .surface')._cyreg.cy.nodes().map((n) => n.data('label'))");
   assert.match((await eye('total')).title, /^Shown/, 'a drawn entity has an open eye');
   await clickEye('Canvas'); await settle();
   assert.match((await eye('Canvas')).title, /^Excluded/, 'excluding shows a crossed eye');
@@ -444,7 +460,7 @@ try {
   assert.ok((await labels()).includes('total'), 'clicking the crossed eye includes it again');
   ok('the eye in the entity list excludes and includes');
 
-  const edgesNow = () => evaluate("document.querySelector('.surface')._cyreg.cy.edges().length");
+  const edgesNow = () => evaluate("document.querySelector('#canvas > .surface')._cyreg.cy.edges().length");
   await click(...Object.values(await treeRow('Canvas'))); await sleep(200);
   const withCalls = await edgesNow();
   await openMenu('Canvas'); await menuClick('Relations here'); await sleep(100);
@@ -537,8 +553,8 @@ try {
   await reset(); await settle();
 
   // panning and zooming
-  const pan = () => evaluate("(() => { const p = document.querySelector('.surface')._cyreg.cy.pan(); return { x: p.x, y: p.y }; })()");
-  const zoom = () => evaluate("document.querySelector('.surface')._cyreg.cy.zoom()");
+  const pan = () => evaluate("(() => { const p = document.querySelector('#canvas > .surface')._cyreg.cy.pan(); return { x: p.x, y: p.y }; })()");
+  const zoom = () => evaluate("document.querySelector('#canvas > .surface')._cyreg.cy.zoom()");
   const inside = await nodePoint('shapes');
   const rulesBefore = (await rules()).length;
   const pan0 = await pan();
@@ -550,7 +566,7 @@ try {
   const pan1 = await pan();
   assert.ok(Math.abs(pan1.x - pan0.x - 90) < 8 && Math.abs(pan1.y - pan0.y - 30) < 8, `dragging inside a box pans: ${JSON.stringify(pan0)} -> ${JSON.stringify(pan1)}`);
   assert.equal((await rules()).length, rulesBefore, 'and does not act on the box');
-  await evaluate("document.querySelector('.surface')._cyreg.cy.fit(undefined, 30); 0");
+  await evaluate("document.querySelector('#canvas > .surface')._cyreg.cy.fit(undefined, 30); 0");
   ok('dragging inside a box pans the picture');
 
   const z0 = await zoom();
@@ -570,13 +586,13 @@ try {
   ok('the canvas keys zoom and pan');
 
   // scrolling: pinch zooms, and the Scroll choice decides between zoom and pan
-  const surfaceMid = await evaluate("(() => { const r = document.querySelector('.surface').getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()");
+  const surfaceMid = await evaluate("(() => { const r = document.querySelector('#canvas > .surface').getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()");
   const wheel = (dy, dx = 0, modifiers = 0) => send('Input.dispatchMouseEvent', { type: 'mouseWheel', x: surfaceMid.x, y: surfaceMid.y, deltaX: dx, deltaY: dy, modifiers });
   const chooseScroll = (v) => evaluate(`document.querySelector('.device-switch [data-choice=${v === 'pan' ? 'trackpad' : 'mouse'}]').click()`);
-  await evaluate("document.querySelector('.surface')._cyreg.cy.zoom(1); 0");
+  await evaluate("document.querySelector('#canvas > .surface')._cyreg.cy.zoom(1); 0");
   let w0 = await zoom();
   await wheel(-40, 0, 2); await sleep(150);
-  assert.ok((await zoom()) > w0, `a pinch (Ctrl+scroll) zooms in: ${w0} -> ${await zoom()} max ${await evaluate("document.querySelector('.surface')._cyreg.cy.maxZoom()")}`);
+  assert.ok((await zoom()) > w0, `a pinch (Ctrl+scroll) zooms in: ${w0} -> ${await zoom()} max ${await evaluate("document.querySelector('#canvas > .surface')._cyreg.cy.maxZoom()")}`);
   await chooseScroll('pan');
   w0 = await zoom();
   let q0 = await pan();
@@ -622,18 +638,145 @@ try {
   ok('a link that cannot be read is reported, and the default view shown');
 
   await send('Page.navigate', { url: `file://${site}/index.html` }); await sleep(1200); await settle();
+  const insideCy = "document.querySelector('#inside .surface')._cyreg.cy";
+  const insideOpen = () => evaluate("document.querySelector('#inside').open");
+  const insideIds = () => evaluate(`${insideCy}.nodes().map((n) => n.id())`);
+  const insidePoint = (id) => evaluate(`(() => { const n = ${insideCy}.getElementById(${JSON.stringify(id)}); const r = document.querySelector('#inside .surface').getBoundingClientRect(); const p = n.renderedPosition(); return { x: r.left + p.x, y: r.top + p.y }; })()`);
+  await menu('shapes', 'Expand'); await sleep(600); // the boxes glide to their places first
+  const mark = await evaluate("(() => { const cy = document.querySelector('#canvas > .surface')._cyreg.cy; const n = cy.getElementById('c:shapes::Circle'); const z = cy.zoom(); const p = n.renderedPosition(); const r = document.querySelector('#canvas > .surface').getBoundingClientRect(); return { x: r.left + p.x + n.renderedWidth() / 2 - 10 * z, y: r.top + p.y - n.renderedHeight() / 2 + 10 * z }; })()");
+  await click(mark.x, mark.y); await sleep(1200);
+  assert.ok(await insideOpen(), 'clicking the magnifier on Circle opens its inside view');
+  assert.match(await evaluate("document.querySelector('#inside .inside-title').textContent"), /Inside class shapes::Circle/);
+  assert.equal((await insideIds()).length, 5, 'the frame and its four members');
+  assert.ok(await evaluate(`${insideCy}.edges().some((e) => e.data('kind') === 'writes')`), 'with the writes the filter hides on the canvas');
+  assert.equal(await evaluate("document.querySelector('#main').inert || document.querySelector('#sidebar').inert"), false, 'the sidebar stays usable');
+  ok('the magnifier on a class opens its inside view over the canvas');
+
+  const area = await evaluate(`${insideCy}.nodes().filter((n) => n.data('label') === 'area').id()`);
+  const ap = await insidePoint(area);
+  await click(ap.x, ap.y); await sleep(300);
+  assert.equal(await evaluate("document.querySelector('#entity h3 span').textContent"), 'area', 'clicking a member selects it in the sidebar');
+  assert.ok(await evaluate(`${insideCy}.getElementById(${JSON.stringify(area)}).selected()`), 'and marks it in the panel');
+  await evaluate("document.querySelector('#inside button.inherited').click()"); await sleep(1200);
+  assert.equal(await evaluate("document.querySelector('#inside button.inherited').getAttribute('aria-pressed')"), 'true');
+  assert.ok((await insideIds()).includes('c:shapes::Shape'), 'inherited members bring Shape’s frame');
+  assert.ok(await evaluate(`${insideCy}.edges().some((e) => e.data('kind') === 'inherits')`), 'joined by its inherits line');
+  ok('members select in the sidebar, and inherited members can be shown');
+
+  const mainLayout = await evaluate("document.querySelector('#toolbar select.layout-choice').value");
+  await evaluate("(() => { const s = document.querySelector('#inside select.layout-choice'); s.value = 'elk-stress'; s.dispatchEvent(new Event('change', { bubbles: true })); })()"); await sleep(1200);
+  assert.equal(await evaluate("localStorage.getItem('doxythings.inside-layout')"), 'elk-stress', 'the panel remembers its own layout');
+  assert.equal(await evaluate("document.querySelector('#toolbar select.layout-choice').value"), mainLayout, 'apart from the main one');
+  await evaluate("(() => { const s = document.querySelector('#inside select.layout-choice'); s.value = 'elk-layered'; s.dispatchEvent(new Event('change', { bubbles: true })); })()"); await sleep(800);
+  ok('the inside view has its own layout choice');
+
+  await evaluate("document.querySelector('#toolbar button.tool.filter').click()"); await sleep(300);
+  await evaluate("[...document.querySelectorAll('#filters label')].find((l) => l.textContent.trim() === 'owns').querySelector('input').click()"); await sleep(800);
+  assert.ok(await insideOpen(), 'a change of filter leaves it open');
+  await evaluate("document.querySelector('#toolbar button.tool.filter').click()"); await sleep(300);
+  await undo(); await sleep(600);
+  assert.equal(await insideOpen(), false, 'going back closes it');
+  assert.ok(!(await evaluate('location.href')).includes('inside'), 'it was never in the address');
+  ok('a filter change redraws the inside view; going back closes it');
+
+  await openMenu('Circle');
+  assert.ok((await menuItems()).some((i) => i.text === 'Inside view…' && !i.disabled), 'the menu offers it for a class');
+  await menuClick('Inside view'); await sleep(800);
+  assert.ok(await insideOpen(), 'and opens it');
+  await evaluate("document.querySelector('#inside button.close').focus()");
+  await escape();
+  assert.equal(await insideOpen(), false, 'Escape closes it');
+  await openMenu('shapes');
+  assert.ok(!(await menuItems()).some((i) => i.text === 'Inside view…'), 'a namespace has none');
+  await escape();
+  await click(...Object.values(await treeRow('Circle'))); await sleep(200);
+  await evaluate("document.querySelector('#selected-section').open = true; [...document.querySelectorAll('#entity a')].find((a) => a.textContent === 'Inside view').click()"); await sleep(800);
+  assert.ok(await insideOpen(), 'the Selected panel opens it too');
+  await evaluate("document.querySelector('#inside button.close').click()"); await sleep(100);
+  assert.equal(await insideOpen(), false, 'Close closes it');
+  ok('the context menu and the Selected panel open the inside view');
+
+  await send('Page.navigate', { url: `file://${site}/index.html` }); await sleep(1200); await settle();
+  await menu('shapes', 'Expand'); await sleep(600);
+  await openMenu('Circle'); await menuClick('Inside view'); await sleep(1200);
+  assert.match(await evaluate("document.querySelector('#inside .inside-findings').textContent"), /work together as one group/, 'the findings say how the members group');
+  const chips = await evaluate("[...document.querySelectorAll('#inside .kind-chip')].map((b) => b.dataset.kind)");
+  assert.ok(chips.includes('reads') && chips.includes('writes'), `the class's line kinds are offered: ${chips}`);
+  await evaluate("document.querySelector('#inside .kind-chip[data-kind=reads]').click()"); await sleep(900);
+  assert.equal(await evaluate("document.querySelector('#inside .kind-chip[data-kind=reads]').getAttribute('aria-pressed')"), 'false');
+  assert.ok(!(await evaluate(`${insideCy}.edges().some((e) => e.data('kind') === 'reads')`)), 'turning reads off here hides them here');
+  assert.equal(await evaluate("document.querySelector('#filters') && [...document.querySelectorAll('#filters label')].find((l) => l.textContent.trim() === 'reads').querySelector('input').checked"), false, 'without touching the main filter');
+  await evaluate("document.querySelector('#inside .kind-chip[data-kind=reads]').click()"); await sleep(900);
+  await evaluate("document.querySelector('#inside button.neighbours').click()"); await sleep(1200);
+  assert.ok((await insideIds()).includes('c:shapes::Canvas'), 'neighbours bring in Canvas, whose total calls area');
+  const line = await evaluate(`(() => { const e = ${insideCy}.edges().filter((x) => x.data('kind') === 'writes').first(); const r = document.querySelector('#inside .surface').getBoundingClientRect(); const p = e.renderedMidpoint(); return { id: e.id(), x: r.left + p.x, y: r.top + p.y }; })()`);
+  await mouse('mouseMoved', line.x, line.y); await sleep(300);
+  assert.match(await evaluate("document.querySelector('.line-tip').hidden ? '' : document.querySelector('.line-tip').textContent"), /writes radius_/, 'resting on a line says what it is');
+  await click(line.x, line.y); await sleep(300);
+  assert.match(await evaluate("document.querySelector('#entity .edge-info h3')?.textContent ?? ''"), /^writes/, 'clicking a line in the panel describes it in the sidebar');
+  await evaluate("document.querySelector('#inside button.close').click()"); await sleep(100);
+  ok('the inside view has findings, its own line kinds, neighbours, and lines that explain themselves');
+
+  const mainLine = await evaluate("(() => { const cy = document.querySelector('#canvas > .surface')._cyreg.cy; const e = cy.edges().filter((x) => x.data('kind') === 'calls').first(); const r = document.querySelector('#canvas > .surface').getBoundingClientRect(); const p = e.renderedMidpoint(); return { x: r.left + p.x, y: r.top + p.y }; })()");
+  await mouse('mouseMoved', mainLine.x, mainLine.y); await sleep(300);
+  assert.match(await evaluate("document.querySelector('.line-tip').hidden ? '' : document.querySelector('.line-tip').textContent"), / calls /, 'lines on the canvas say what they are on hover');
+  await mouse('mouseMoved', 5, 500); await sleep(200);
+  assert.equal(await evaluate("document.querySelector('.line-tip').hidden"), true, 'and the note goes when the pointer leaves');
+  assert.equal(await evaluate("document.querySelector('.status .cycles').hidden"), true, 'the fixture has no dependency cycles to report');
+  ok('hovering a line explains it');
+
+  await evaluate("document.querySelector('#toolbar button.tool.filter').click()"); await sleep(300);
+  await evaluate("document.querySelector('#filters .icon-choice[data-choice=in]').click()"); await sleep(300);
+  const glowing = "document.querySelector('#canvas > .surface')._cyreg.cy.nodes().some((n) => n.numericStyle('underlay-opacity') > 0 && !n.selected())";
+  assert.ok(await evaluate(glowing), 'fan-in makes boxes glow');
+  assert.match(await evaluate("document.querySelector('.status').textContent"), /glow: deeper is more depended on; most: /);
+  assert.equal(await evaluate("localStorage.getItem('doxythings.heat')"), 'in', 'the choice is remembered');
+  assert.ok(!(await evaluate('location.href')).includes('heat'), 'but is not part of the link');
+  await evaluate("document.querySelector('#filters .icon-choice[data-choice=none]').click()"); await sleep(300);
+  assert.ok(!(await evaluate(glowing)), 'no glow takes it away');
+  await evaluate("document.querySelector('#toolbar button.tool.filter').click()"); await sleep(300);
+  ok('boxes can glow by fan-in');
+
+  const savedSteps = await rules();
+  await evaluate("document.querySelector('#toolbar button.tool.bookmark').click()"); await sleep(200);
+  assert.ok(await evaluate("document.querySelector('#saved-views').matches(':popover-open')"), 'the bookmark button drops down the saved views');
+  await evaluate("(() => { const i = document.querySelector('#saved-views input'); i.value = 'shapes open'; i.form.requestSubmit(); })()"); await sleep(200);
+  assert.deepEqual(await evaluate("[...document.querySelectorAll('#saved-views .saved-name')].map((b) => b.textContent)"), ['shapes open']);
+  await reset(); await settle();
+  await evaluate("document.querySelector('#saved-views').matches(':popover-open') || document.querySelector('#toolbar button.tool.bookmark').click()"); await sleep(200);
+  await evaluate("[...document.querySelectorAll('#saved-views .saved-name')][0].click()"); await settle();
+  assert.deepEqual(await rules(), savedSteps, 'opening a saved view brings its steps back');
+  assert.equal(await evaluate("document.querySelector('#saved-views').matches(':popover-open')"), false, 'and closes the list');
+  await evaluate("document.querySelector('#toolbar button.tool.bookmark').click()"); await sleep(200);
+  await evaluate("document.querySelector('#saved-views .saved-remove').click()"); await sleep(100);
+  assert.equal(await evaluate("document.querySelectorAll('#saved-views .saved-name').length"), 0, 'a saved view can be forgotten');
+  await escape();
+  ok('views can be saved under a name, opened and forgotten');
+
+  await evaluate("window.__saved = []; URL.createObjectURL = (b) => { window.__saved.push(b.size); return 'blob:x'; }; HTMLAnchorElement.prototype.click = function () { window.__name = this.download; }");
+  await evaluate("document.querySelector('#toolbar button.tool.export').click()"); await sleep(1500);
+  assert.ok((await evaluate('window.__saved[0]')) > 1000, 'the export button makes a picture');
+  assert.equal(await evaluate('window.__name'), 'code-view.png');
+  ok('the view can be saved as a picture');
+
+  await openMenu('Shape');
+  await menuClick('What depends on this'); await settle();
+  assert.ok((await rules()).some((r) => /focus .*Shape.* in, all the way/.test(r)), `the menu focuses on what depends on it: ${await rules()}`);
+  ok('What depends on this focuses on everything that uses it');
+
+  await send('Page.navigate', { url: `file://${site}/index.html` }); await sleep(1200); await settle();
   const layoutIds = await evaluate("[...document.querySelector('select[aria-label=Layout]').options].map(o => o.value)");
   assert.ok(layoutIds.length >= 4 && layoutIds.some((id) => id.startsWith('elk')) && layoutIds.some((id) => id.startsWith('cy')), `layouts: ${layoutIds}`);
   await evaluate("(() => { const s = document.querySelector('select[aria-label=Layout]'); s.value = 'elk-stress'; s.dispatchEvent(new Event('change', { bubbles: true })); })()");
   let animated = false;
-  for (let i = 0; i < 12 && !animated; i++) { await sleep(40); animated = await evaluate("document.querySelector('.surface')._cyreg.cy.animated()"); }
+  for (let i = 0; i < 12 && !animated; i++) { await sleep(40); animated = await evaluate("document.querySelector('#canvas > .surface')._cyreg.cy.animated()"); }
   assert.ok(animated, 'changing the layout animates the boxes to their new places');
   await settle();
   for (const id of layoutIds) {
     await evaluate(`(() => { const s = document.querySelector('select[aria-label=Layout]'); s.value = ${JSON.stringify(id)}; s.dispatchEvent(new Event('change', { bubbles: true })); })()`);
     await settle(); await sleep(300);
     assert.ok((await boxes()) >= 1, `${id} draws boxes`);
-    const inView = await evaluate("(() => { const cy = document.querySelector('.surface')._cyreg.cy; const bb = cy.elements().boundingBox(), ex = cy.extent(); return bb.x1 >= ex.x1 - 5 && bb.x2 <= ex.x2 + 5 && bb.y1 >= ex.y1 - 5 && bb.y2 <= ex.y2 + 5; })()");
+    const inView = await evaluate("(() => { const cy = document.querySelector('#canvas > .surface')._cyreg.cy; const bb = cy.elements().boundingBox(), ex = cy.extent(); return bb.x1 >= ex.x1 - 5 && bb.x2 <= ex.x2 + 5 && bb.y1 >= ex.y1 - 5 && bb.y2 <= ex.y2 + 5; })()");
     assert.ok(inView, `${id} fits the picture on screen`);
   }
   await send('Page.navigate', { url: `file://${site}/index.html` }); await sleep(1200); await settle();

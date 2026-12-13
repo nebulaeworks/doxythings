@@ -38,11 +38,17 @@ export class EntityPanel extends Component {
   /** How each list is grouped, "flat", "namespace" or "relation", by list: "uses" or "usedby". @type {Object<string, string>} */
   #grouping = { uses: 'flat', usedby: 'flat' };
 
+  /** Whether Uses and Used by list every relation, not only what the filters draw. @type {boolean} */
+  #showFiltered = true;
+
   /** Where the grouping is remembered, or null. @type {?Storage} */
   #storage;
 
   /** Where each list's grouping is remembered, followed by the list's name. @type {string} */
   static GROUPING_KEY = 'doxythings.grouping';
+
+  /** The key the choice between every relation and only the filtered ones is stored under. @type {string} */
+  static SCOPE_KEY = 'doxythings.relations-scope';
 
   /** The ways Uses and Used by can be grouped. @type {Array<{id: string, label: string, icon: string}>} */
   static GROUPINGS = [
@@ -60,6 +66,9 @@ export class EntityPanel extends Component {
   /** Shows documentation. @type {DocModal} */
   #docs;
 
+  /** Shows a class's inside view, and the lines drawn there. @type {?InsideView} */
+  #inside;
+
   /**
    * Create the panel.
    *
@@ -69,12 +78,20 @@ export class EntityPanel extends Component {
    * @param {ViewService} views The current view.
    * @param {DocModal} docs Shows documentation.
    * @param {?Storage} [storage] Where to remember how lists are grouped.
+   * @param {?InsideView} [inside] Shows a class's inside view and knows the
+   * lines drawn there; null offers none.
    */
-  constructor(root, store, bus, views, docs, storage = null) {
+  constructor(root, store, bus, views, docs, storage = null, inside = null) {
     super(root, store, bus);
     this.#views = views;
     this.#docs = docs;
+    this.#inside = inside;
     this.#storage = storage;
+    try {
+      this.#showFiltered = storage?.getItem(EntityPanel.SCOPE_KEY) !== 'filtered';
+    } catch {
+      // storage can be blocked; the lists show every relation
+    }
     for (const list of Object.keys(this.#grouping)) {
       try {
         // A grouping saved before the lists had one each applies to both.
@@ -116,7 +133,7 @@ export class EntityPanel extends Component {
       return;
     }
     const graph = this.store.graph;
-    const edge = this.#views.view.edge(ids[0]);
+    const edge = this.#inside?.edge(ids[0]) ?? this.#views.view.edge(ids[0]);
     if (edge !== null) return Dom.append(this.root, this.#edge(edge));
     const entity = graph.entity(ids[0]);
     if (!entity) return this.#none();
@@ -130,26 +147,39 @@ export class EntityPanel extends Component {
       entity.loc
         ? Dom.el('p', { class: 'muted', text: `${entity.loc.file}:${entity.loc.line}` })
         : null,
-      entity.doc?.href && this.#docs.available
-        ? Dom.el(
-            'p',
-            {},
-            Dom.el('a', {
-              href: '#',
-              text: 'Documentation',
-              on: {
-                click: (e) => {
-                  e.preventDefault();
-                  this.#docs.open(entity);
-                },
-              },
-            }),
-          )
-        : null,
+      this.#actions(entity),
       this.#overrides(entity),
       this.#relations(entity),
       EntityPanel.#hint('Right-click it, on the canvas or in the list, for what you can do with it.'),
     );
+  }
+
+  /**
+   * Links to more about an entity: its documentation, and for a class, its
+   * inside view.
+   *
+   * @param {Entity} entity The entity.
+   * @return {?HTMLElement} The links, or null when there are none.
+   */
+  #actions(entity) {
+    const link = (text, act, title = '') =>
+      Dom.el('a', {
+        href: '#',
+        text,
+        attrs: title ? { title } : {},
+        on: {
+          click: (e) => {
+            e.preventDefault();
+            act();
+          },
+        },
+      });
+    const links = [];
+    if (entity.doc?.href && this.#docs.available) links.push(link('Documentation', () => this.#docs.open(entity)));
+    if (this.#inside?.available(entity))
+      links.push(link('Inside view', () => this.#inside.open(entity), 'The calls, reads and writes between its members'));
+    if (links.length === 0) return null;
+    return Dom.el('p', { class: 'entity-actions' }, ...links.flatMap((l, i) => (i === 0 ? [l] : [' · ', l])));
   }
 
   /**
@@ -494,34 +524,115 @@ export class EntityPanel extends Component {
    * list each, most used first, or grouped by the namespace or class each
    * entry is in, or by relation kind, as the switch above them says.
    *
+   * The lists follow the filters, as the picture does: a relation whose kind
+   * or certainty is filtered out, or whose other end is hidden (generated,
+   * excluded or a hidden member), is left out, and a note says how many and
+   * why, with a button to list them too, faintly.
+   *
    * @param {Entity} entity The entity.
    * @return {?HTMLElement} The lists, or null when there are none.
    */
   #relations(entity) {
     const graph = this.store.graph;
+    const view = this.#views.view;
+    const settings = this.store.recipe.settings;
     const inside = new Set([entity, ...graph.descendantsOf(entity)]);
+    const why = (r, other) => {
+      const reason = view.hiddenReason(other);
+      if (reason === 'generated') return 'generated entities';
+      if (reason === 'excluded' || reason === 'inherited') return 'excluded entities';
+      if (reason === 'access') return 'hidden members';
+      if (view.counts(r)) return null;
+      return settings.certainty.includes(r.certainty) ? `${graph.relationLabel(r.kind)} off` : `${r.certainty} certainty off`;
+    };
     const collect = (relations, endOf) => {
       const totals = new Map();
+      const reasons = new Set();
+      let hidden = 0;
       for (const r of relations) {
         const other = graph.entity(endOf(r));
         if (inside.has(other)) continue;
-        const t = totals.get(other.id) ?? { entity: other, weight: 0, kinds: new Map() };
+        const reason = why(r, other);
+        if (reason !== null) {
+          reasons.add(reason);
+          hidden += 1;
+          if (!this.#showFiltered) continue;
+        }
+        const t = totals.get(other.id) ?? { entity: other, weight: 0, kinds: new Map(), shown: false };
         t.weight += r.weight;
         t.kinds.set(r.kind, (t.kinds.get(r.kind) ?? 0) + r.weight);
+        if (reason === null) t.shown = true;
         totals.set(other.id, t);
       }
-      return [...totals.values()].sort((a, b) => b.weight - a.weight);
+      return { items: [...totals.values()].sort((a, b) => b.shown - a.shown || b.weight - a.weight), hidden, reasons };
     };
     const mine = [...inside];
     const uses = collect(mine.flatMap((e) => graph.outgoing(e)), (r) => r.to);
     const usedBy = collect(mine.flatMap((e) => graph.incoming(e)), (r) => r.from);
-    if (uses.length === 0 && usedBy.length === 0) return null;
+    if (uses.items.length + uses.hidden + usedBy.items.length + usedBy.hidden === 0) return null;
     return Dom.el(
       'div',
       { class: 'relations' },
-      this.#list('uses', 'Uses', uses),
-      this.#list('usedby', 'Used by', usedBy),
+      this.#list('uses', 'Uses', uses.items, this.#filteredNote(uses)),
+      this.#list('usedby', 'Used by', usedBy.items, this.#filteredNote(usedBy)),
     );
+  }
+
+  /**
+   * The toggle on a list's heading line for listing every relation, on by
+   * default, or only those the filters draw. Both lists share it.
+   *
+   * @return {HTMLElement} The toggle.
+   */
+  #allToggle() {
+    const label = 'All relations, including those the filters hide (faint)';
+    return Dom.el(
+      'span',
+      { class: 'icon-switch small all-relations' },
+      Dom.el(
+        'button',
+        {
+          class: 'icon-choice',
+          attrs: { type: 'button', role: 'switch', 'aria-checked': String(this.#showFiltered), 'aria-label': label, title: label },
+          on: {
+            click: (e) => {
+              // The toggle sits in a heading that folds its list; clicking it must not fold.
+              e.preventDefault();
+              e.stopPropagation();
+              this.#showFiltered = !this.#showFiltered;
+              try {
+                this.#storage?.setItem(EntityPanel.SCOPE_KEY, this.#showFiltered ? 'all' : 'filtered');
+              } catch {
+                // the choice still applies for this visit
+              }
+              this.render();
+            },
+          },
+        },
+        Dom.icon('eye'),
+      ),
+    );
+  }
+
+  /**
+   * The note under a list that says how many of its relations the filters
+   * hide in the picture, and why. The switch above the lists chooses whether
+   * they are listed too.
+   *
+   * @param {{hidden: number, reasons: Set<string>}} found What the filters hid.
+   * @return {?HTMLElement} The note, or null when nothing is hidden.
+   */
+  #filteredNote(found) {
+    if (found.hidden === 0) return null;
+    const n = found.hidden;
+    const what = `${n} relation${n === 1 ? '' : 's'}`;
+    const why = [...found.reasons].join(', ');
+    return Dom.el('p', {
+      class: 'muted filtered-note',
+      text: this.#showFiltered
+        ? `Faint: ${what} the filters hide in the picture (${why}).`
+        : `${what} ${n === 1 ? 'is' : 'are'} hidden by the filters (${why}).`,
+    });
   }
 
   /**
@@ -531,12 +642,16 @@ export class EntityPanel extends Component {
    *
    * @param {string} key Identifies the list.
    * @param {string} title Its heading.
-   * @param {Array<{entity: Entity, weight: number, kinds: Map<string, number>}>} items
-   * The entries, most used first.
-   * @return {?HTMLElement} The list, or null when it is empty.
+   * @param {Array<{entity: Entity, weight: number, kinds: Map<string, number>, shown: boolean}>} items
+   * The entries, most used first; shown is false for one only the filters'
+   * hidden relations join, which is listed faintly.
+   * @param {?HTMLElement} [note] Says what the filters hide from the list.
+   * @return {?HTMLElement} The list, or null when it is empty and nothing
+   * is hidden.
    */
-  #list(key, title, items) {
-    if (items.length === 0) return null;
+  #list(key, title, items, note = null) {
+    if (items.length === 0 && note === null) return null;
+    const shownCount = this.#showFiltered ? items.length : items.filter((t) => t.shown).length;
     const mode = this.#grouping[key];
     const toggle = new IconSwitch(`Group ${title}`, EntityPanel.GROUPINGS, mode, (id) => {
       this.#grouping[key] = id;
@@ -548,13 +663,14 @@ export class EntityPanel extends Component {
       this.render();
     });
     toggle.element.classList.add('small');
+    const controls = Dom.el('span', { class: 'list-controls' }, this.#allToggle(), toggle.element);
     const graph = this.store.graph;
     // What uses the entity reads the relation backwards: "called by", not "calls".
     const label = (k) => (key === 'usedby' ? graph.relationInverse(k) : graph.relationLabel(k));
     const entry = (t, kind = null) =>
       Dom.el(
         'li',
-        {},
+        t.shown ? {} : { class: 'filtered', attrs: { title: 'Hidden by the filters' } },
         this.#link(t.entity),
         Dom.el('span', {
           class: 'muted',
@@ -566,7 +682,7 @@ export class EntityPanel extends Component {
       list.length > 40 ? Dom.el('p', { class: 'muted', text: `… and ${list.length - 40} more` }) : null,
     ];
     if (mode === 'flat')
-      return this.#fold(key, title, items.length, capped(items, (t) => entry(t)), false, toggle.element);
+      return this.#fold(key, title, shownCount, [...capped(items, (t) => entry(t)), note], false, controls);
     const groups = new Map();
     const put = (id, head, t) => {
       if (!groups.has(id)) groups.set(id, { head, items: [], weight: 0 });
@@ -591,16 +707,16 @@ export class EntityPanel extends Component {
     return this.#fold(
       key,
       title,
-      items.length,
-      ordered.map(([id, g]) =>
+      shownCount,
+      [...ordered.map(([id, g]) =>
         Dom.el(
           'div',
           { class: 'group' },
           this.#fold(`${key}:${mode}:${id}`, g.head, g.items.length, capped(g.items, (t) => entry(t, kindOf ? id : null))),
         ),
-      ),
+      ), note],
       false,
-      toggle.element,
+      controls,
     );
   }
 

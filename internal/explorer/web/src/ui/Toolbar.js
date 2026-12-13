@@ -39,6 +39,12 @@ export class Toolbar extends Component {
   /** Copies the view's link and says so. @type {function(): void} */
   #share;
 
+  /** Saves a picture of the view, or null when it cannot. @type {?function(): void} */
+  #exportImage;
+
+  /** The views saved under a name, or null for none. @type {?SavedViews} */
+  #saved;
+
   /** The filter button, marked when a filter is changed. @type {?HTMLButtonElement} */
   #filterButton = null;
 
@@ -51,17 +57,15 @@ export class Toolbar extends Component {
    * @param {HTMLElement} root The element to draw in.
    * @param {Store} store The application state.
    * @param {CommandBus} bus Carries out the user's actions.
-   * @param {Object} parts What the toolbar works with.
-   * @param {Canvas} parts.canvas The picture.
-   * @param {LayoutSwitcher} parts.layouts Chooses which layout engine is used.
-   * @param {function(): void} parts.toggleSidebar Shows or hides the sidebar.
-   * @param {HTMLElement} parts.filters The band of filters under the toolbar;
-   * the filter button opens and shuts it.
-   * @param {?Storage} [parts.storage] Remembers whether the filters are open.
-   * @param {function(): void} parts.help Opens the help.
-   * @param {function(): void} parts.share Copies the view's link.
-   * @param {?WheelGestures} [parts.gestures] Decides what scrolling does; null
-   * leaves out the mouse or trackpad switch.
+   * @param {{canvas: Canvas, layouts: LayoutSwitcher, toggleSidebar: function(): void, filters: HTMLElement, storage: ?Storage, help: function(): void, share: function(): void, exportImage: ?function(): void, saved: ?SavedViews, gestures: ?WheelGestures}} parts
+   * What the toolbar works with: canvas, the picture; layouts, which chooses
+   * the layout engine; toggleSidebar, which shows or hides the sidebar;
+   * filters, the band of filters under the toolbar, which the filter button
+   * opens and shuts; storage, which remembers whether the filters are open;
+   * help, which opens the help; share, which copies the view's link;
+   * exportImage, which saves a picture of the view; saved, the views saved
+   * under a name; and gestures, which decides what scrolling does (null leaves out the mouse
+   * or trackpad switch).
    */
   constructor(root, store, bus, parts) {
     super(root, store, bus);
@@ -71,6 +75,8 @@ export class Toolbar extends Component {
     this.#filters = parts.filters;
     this.#help = parts.help;
     this.#share = parts.share;
+    this.#exportImage = parts.exportImage ?? null;
+    this.#saved = parts.saved ?? null;
     this.#gestures = parts.gestures ?? null;
     this.#storage = parts.storage ?? null;
   }
@@ -96,7 +102,8 @@ export class Toolbar extends Component {
     this.#resetButton = this.#iconButton('home', 'Reset: the starting view, with the default filters', () =>
       this.bus.execute(new ReplaceRecipeCommand(Recipe.empty())),
     );
-    this.root.append(
+    Dom.append(
+      this.root,
       Dom.el('button', {
         text: '☰',
         attrs: { 'aria-label': 'Toggle the sidebar' },
@@ -108,7 +115,9 @@ export class Toolbar extends Component {
       this.#iconButton('relayout', 'Re-layout: arrange the picture afresh', () => this.#canvas.relayout()),
       this.#iconButton('fit', 'Fit: show the whole picture (0)', () => this.#canvas.fit()),
       this.#filterButton,
+      this.#saved ? this.#savedButton() : null,
       this.#iconButton('share', 'Share: copy a link to this view', this.#share),
+      this.#exportImage ? this.#iconButton('export', 'Save a picture of the view (PNG)', this.#exportImage) : null,
       this.#iconButton('help', 'Help (?)', this.#help),
       Dom.el('span', { class: 'spacer' }),
       this.#gestures ? this.#deviceSwitch() : null,
@@ -130,6 +139,17 @@ export class Toolbar extends Component {
       ),
     );
     this.#mark();
+  }
+
+  /**
+   * The button that drops down the saved views.
+   *
+   * @return {HTMLButtonElement} The button.
+   */
+  #savedButton() {
+    const button = this.#iconButton('bookmark', 'Saved views', () => this.#saved.toggle(button));
+    button.setAttribute('aria-haspopup', 'dialog');
+    return button;
   }
 
   /**

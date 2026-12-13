@@ -25,6 +25,12 @@ export class ElkLayoutEngine extends LayoutEngine {
   /** Decides the size of each box. @type {UmlNotation} */
   #notation;
 
+  /** Which way the layers run: ELK's RIGHT or DOWN. @type {string} */
+  #direction;
+
+  /** Extra ELK options for a box, or null for none. @type {?function(ViewNode): object} */
+  #nodeOptions;
+
   /**
    * Create an engine.
    *
@@ -32,12 +38,17 @@ export class ElkLayoutEngine extends LayoutEngine {
    * @param {UmlNotation} notation Decides the size of each box.
    * @param {string} [algorithm] The ELK algorithm: "layered" (the default),
    * "stress", "force" or "mrtree".
+   * @param {{direction: ?string, nodeOptions: ?function(ViewNode): object}} [options]
+   * direction: "RIGHT" (the default) or "DOWN"; nodeOptions: extra ELK
+   * options for each box, such as a layer constraint.
    */
-  constructor(elk, notation, algorithm = 'layered') {
+  constructor(elk, notation, algorithm = 'layered', options = {}) {
     super();
     this.#algorithm = algorithm;
     this.#elk = elk;
     this.#notation = notation;
+    this.#direction = options.direction ?? 'RIGHT';
+    this.#nodeOptions = options.nodeOptions ?? null;
   }
 
   /**
@@ -90,7 +101,7 @@ export class ElkLayoutEngine extends LayoutEngine {
       id: 'root',
       layoutOptions: layered ? {
         'elk.algorithm': 'layered',
-        'elk.direction': 'RIGHT',
+        'elk.direction': this.#direction,
         'elk.hierarchyHandling': 'INCLUDE_CHILDREN',
         'elk.edgeRouting': routed ? 'ORTHOGONAL' : 'POLYLINE',
         'elk.spacing.edgeEdge': '4',
@@ -104,7 +115,7 @@ export class ElkLayoutEngine extends LayoutEngine {
         'elk.algorithm': this.#algorithm,
         'elk.hierarchyHandling': 'INCLUDE_CHILDREN',
         'elk.spacing.nodeNode': '40',
-        'elk.direction': 'RIGHT',
+        'elk.direction': this.#direction,
       },
       children: view.roots.map((n) => this.#toElk(n, layered)),
       edges: this.#edges(view, layered),
@@ -166,15 +177,18 @@ export class ElkLayoutEngine extends LayoutEngine {
             : {
                 'elk.algorithm': this.#algorithm,
                 'elk.spacing.nodeNode': '40',
-                'elk.direction': 'RIGHT',
+                'elk.direction': this.#direction,
               }),
+          ...this.#nodeOptions?.(node),
         },
       };
     }
     const { width, height } = notation.size(node);
     const leaf = { id: node.id, width, height };
+    const extra = this.#nodeOptions?.(node);
+    if (extra) leaf.layoutOptions = { ...extra };
     if (ports && notation.ownsLayout(node)) {
-      leaf.layoutOptions = { 'elk.portConstraints': 'FIXED_POS' };
+      leaf.layoutOptions = { ...leaf.layoutOptions, 'elk.portConstraints': 'FIXED_POS' };
       leaf.ports = notation.anchors(node).flatMap((a) => [
         { id: ElkLayoutEngine.#port(a.id, 'west'), x: 0, y: a.y, width: 0, height: 0, layoutOptions: { 'elk.port.side': 'WEST' } },
         { id: ElkLayoutEngine.#port(a.id, 'east'), x: width, y: a.y, width: 0, height: 0, layoutOptions: { 'elk.port.side': 'EAST' } },

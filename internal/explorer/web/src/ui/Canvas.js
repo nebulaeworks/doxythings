@@ -10,13 +10,25 @@ import { Matcher } from '../recipe/Matcher.js';
 import { FocusRule } from '../recipe/FocusRule.js';
 import { AddRuleCommand } from '../state/AddRuleCommand.js';
 import { SelectCommand } from '../state/SelectCommand.js';
+import { Cycles } from '../derive/Cycles.js';
+import { Heat } from '../derive/Heat.js';
 
 /**
  * The picture of the view. When the view changes the canvas has it laid out,
  * hands the layout to the renderer, and turns what the user does to the
  * picture into commands.
+ *
+ * The status line under the picture also reports the view's dependency
+ * cycles, which a click lights up one by one, and the boxes can glow by how
+ * much depends on them, or how much they depend on.
  */
 export class Canvas extends Component {
+  /** The key the heat choice is stored under. @type {string} */
+  static HEAT_KEY = 'doxythings.heat';
+
+  /** How many boxes of a cycle to name before saying how many more. @type {number} */
+  static CYCLE_NAMES = 6;
+
   /** How many edges make a view too dense to read. @type {number} */
   static DENSE_EDGES = 150;
 
@@ -62,6 +74,27 @@ export class Canvas extends Component {
   /** Whether the last view was narrowed to a neighbourhood. @type {boolean} */
   #wasFocused = false;
 
+  /** The note over the line under the pointer. @type {?LineTip} */
+  #tip;
+
+  /** Where the heat choice is remembered. @type {?Storage} */
+  #storage;
+
+  /** What the boxes glow by: "none", "in" (fan-in) or "out" (fan-out). @type {string} */
+  #heat = 'none';
+
+  /** The dependency cycles of the view drawn. @type {Cycle[]} */
+  #cycles = [];
+
+  /** Which cycle is lit, or -1 for none. @type {number} */
+  #cycleShown = -1;
+
+  /** The button that reports the cycles and lights them. @type {HTMLButtonElement} */
+  #cycleButton;
+
+  /** The note that says what the glow means. @type {HTMLElement} */
+  #heatNote;
+
   /**
    * Create the canvas.
    *
@@ -73,17 +106,38 @@ export class Canvas extends Component {
    * @param {function(HTMLElement, RendererHandlers): Renderer} makeRenderer
    * Creates the renderer for an element, given the handlers to call.
    * @param {ContextMenu} menu The context menu.
-   * @param {function(string): void} [say] Shows the user a short message.
+   * @param {{say: ?function(string): void, openInside: ?function(string): void, tip: ?LineTip, storage: ?Storage}} [parts]
+   * The rest it works with, all optional: say, which shows the user a short
+   * message; openInside, which opens a class's inside view given its id;
+   * tip, the note over a line under the pointer; and storage, which
+   * remembers what the boxes glow by.
    */
-  constructor(root, store, bus, views, engine, makeRenderer, menu, say = () => {}) {
+  constructor(root, store, bus, views, engine, makeRenderer, menu, parts = {}) {
     super(root, store, bus);
+    const say = parts.say ?? (() => {});
+    const openInside = parts.openInside ?? (() => {});
     this.#say = say;
+    this.#tip = parts.tip ?? null;
+    this.#storage = parts.storage ?? null;
+    try {
+      const saved = this.#storage?.getItem(Canvas.HEAT_KEY);
+      if (Heat.MODES.includes(saved)) this.#heat = saved;
+    } catch {
+      // blocked storage: no glow
+    }
     this.#views = views;
     this.#engine = engine;
     this.#menu = menu;
     const surface = Dom.el('div', { class: 'surface' });
     this.#status = Dom.el('span', { class: 'muted' });
     this.#warning = Dom.el('span', { class: 'warn', hidden: true });
+    this.#cycleButton = Dom.el('button', {
+      class: 'link-button warn cycles',
+      hidden: true,
+      attrs: { type: 'button', title: 'Light up each cycle in turn' },
+      on: { click: () => this.#nextCycle() },
+    });
+    this.#heatNote = Dom.el('span', { class: 'muted heat-note', hidden: true });
     this.#notice = Dom.el(
       'div',
       { class: 'notice', hidden: true },
@@ -97,13 +151,15 @@ export class Canvas extends Component {
     root.append(
       surface,
       this.#notice,
-      Dom.el('div', { class: 'status' }, this.#status, this.#warning),
+      Dom.el('div', { class: 'status' }, this.#status, this.#cycleButton, this.#heatNote, this.#warning),
     );
     this.#renderer = makeRenderer(surface, {
       select: (id, additive) => bus.execute(new SelectCommand(id, additive ? 'toggle' : 'replace')),
       activate: (id) => this.#activate(id),
       context: (id, x, y) => this.#menu.open(id, x, y),
       background: () => bus.execute(new SelectCommand(null)),
+      inside: openInside,
+      hover: (id, x, y) => this.#tip?.show(id === null ? null : this.#views.view.edge(id), x, y),
     });
     root.tabIndex = 0;
     root.setAttribute(
@@ -123,9 +179,96 @@ export class Canvas extends Component {
    */
   update(change) {
     if (change.selection) {
+      this.#cycleShown = -1;
       this.#renderer.select(this.store.selection);
       this.#highlight();
     }
+  }
+
+  /**
+   * What the boxes glow by.
+   *
+   * @return {string} "none", "in" (fan-in) or "out" (fan-out).
+   */
+  get heat() {
+    return this.#heat;
+  }
+
+  /**
+   * Choose what the boxes glow by, and remember it.
+   *
+   * @param {string} mode "none", "in" or "out"; anything else is ignored.
+   */
+  setHeat(mode) {
+    if (!Heat.MODES.includes(mode)) return;
+    this.#heat = mode;
+    try {
+      this.#storage?.setItem(Canvas.HEAT_KEY, mode);
+    } catch {
+      // the choice still applies for this visit
+    }
+    this.#showHeat(this.#views.view);
+  }
+
+  /**
+   * Make the boxes glow by the chosen measure, and say what it means.
+   *
+   * @param {View} view The view drawn.
+   */
+  #showHeat(view) {
+    this.#renderer.underlay(Heat.glows(view, this.#heat));
+    const { values, max } = Heat.measure(view, this.#heat);
+    this.#heatNote.hidden = this.#heat === 'none';
+    if (this.#heat === 'none') return;
+    let top = null;
+    for (const [id, v] of values) if (v === max) top = view.node(id);
+    const what = this.#heat === 'in' ? 'depended on' : 'dependent';
+    this.#heatNote.textContent = top
+      ? ` · glow: deeper is more ${what}; most: ${top.entity.name} (${max})`
+      : ` · glow: no lines to measure`;
+  }
+
+  /**
+   * Report the view's dependency cycles in the status line.
+   *
+   * @param {View} view The view drawn.
+   */
+  #showCycles(view) {
+    this.#cycles = Cycles.find(view);
+    this.#cycleShown = -1;
+    const n = this.#cycles.length;
+    this.#cycleButton.hidden = n === 0;
+    this.#cycleButton.textContent = `⟳ ${n} dependency cycle${n === 1 ? '' : 's'}`;
+  }
+
+  /**
+   * Light up the next dependency cycle, name its boxes, and after the last
+   * go back to the selection.
+   */
+  #nextCycle() {
+    if (this.#cycles.length === 0) return;
+    this.#cycleShown += 1;
+    if (this.#cycleShown >= this.#cycles.length) {
+      this.#cycleShown = -1;
+      this.#highlight();
+      return;
+    }
+    const cycle = this.#cycles[this.#cycleShown];
+    this.#renderer.highlight(cycle.edgeIds, cycle.nodeIds);
+    const view = this.#views.view;
+    const names = [...cycle.nodeIds].map((id) => view.node(id)?.entity.name ?? id);
+    const shown = names.slice(0, Canvas.CYCLE_NAMES);
+    const more = names.length > shown.length ? ` and ${names.length - shown.length} more` : '';
+    this.#say(`Cycle ${this.#cycleShown + 1} of ${this.#cycles.length}: ${shown.join(', ')}${more} depend on each other.`);
+  }
+
+  /**
+   * A picture of the whole view.
+   *
+   * @return {Promise<Blob>} A PNG image.
+   */
+  image() {
+    return this.#renderer.image();
   }
 
   /**
@@ -176,6 +319,8 @@ export class Canvas extends Component {
     this.#renderer.render(view, layout, this.store.selection, fit);
     this.#status.textContent = `${view.nodes.size} boxes · ${view.edges.length} edges · layout ${Math.round(layout.ms)} ms`;
     this.#highlight();
+    this.#showCycles(view);
+    this.#showHeat(view);
     this.#explain(view);
     if (this.#centerNext !== null && view.node(this.#centerNext) !== null) {
       this.#renderer.centerOn(this.#centerNext);
@@ -299,10 +444,9 @@ export class Canvas extends Component {
    */
   static whyEmpty(name, reasons) {
     const how = {
-      generated:
-        'generated by macros, such as test cases: turn on “Show generated entities” in the Recipe section',
+      generated: 'generated by macros, such as test cases: tick “Generated entities” in the filters',
       access:
-        'members whose access level is hidden: tick it under Members in the Recipe section, or use “Members shown here” in the right-click menu',
+        'members whose access level is hidden: tick it under Members in the filters, or use “Members shown here” in the right-click menu',
       excluded: 'excluded: see the Excluded section',
       inherited: 'excluded: see the Excluded section',
     };

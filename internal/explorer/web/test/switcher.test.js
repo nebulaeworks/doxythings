@@ -57,3 +57,14 @@ test('the choice is remembered, and storage that fails is ignored', () => {
   s.choose('b');
   assert.equal(s.current, 'b');
 });
+
+test('two switchers with their own keys remember their choices apart', () => {
+  const storage = memory();
+  new LayoutSwitcher(choices(), storage).choose('b');
+  const inside = new LayoutSwitcher(choices(), storage, 'doxythings.inside-layout');
+  assert.equal(inside.current, 'a', 'the main choice does not carry over');
+  inside.choose('b');
+  inside.choose('a');
+  assert.equal(new LayoutSwitcher(choices(), storage).current, 'b', 'nor does the inside choice carry back');
+  assert.equal(new LayoutSwitcher(choices(), storage, 'doxythings.inside-layout').current, 'a');
+});

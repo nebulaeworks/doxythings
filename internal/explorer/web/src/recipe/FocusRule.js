@@ -5,8 +5,18 @@ import { Rule, PHASE } from './Rule.js';
  * everything inside it): everything reachable
  * from them along the chosen relations, in the chosen direction, within a
  * number of hops. Several focus rules combine as a union.
+ *
+ * Named relation kinds, or "*" for every kind, are also drawn in the view,
+ * whatever the filter says: a focus that followed a kind should show the
+ * lines it followed.
  */
 export class FocusRule extends Rule {
+  /** As many hops as it takes: everything reachable. @type {number} */
+  static ALL = 99;
+
+  /** The relation kinds to follow that stand for every kind. @type {string[]} */
+  static EVERY = Object.freeze(['*']);
+
   /** The relation kinds to follow; null means the recipe's enabled kinds. @type {?string[]} */
   relations;
 
@@ -59,7 +69,9 @@ export class FocusRule extends Rule {
    */
   apply(context, entities) {
     const explicit = this.relations === null ? null : new Set(this.relations);
-    const follows = (r) => (explicit === null ? context.relationEnabled(r) : explicit.has(r.kind));
+    const every = explicit !== null && explicit.has('*');
+    const follows = (r) => (explicit === null ? context.relationEnabled(r) : every || explicit.has(r.kind));
+    if (explicit !== null) context.draw(every ? null : this.relations);
     // Relations belong to members, so a container starts from everything in it.
     const start = entities.flatMap((e) => [e, ...context.graph.descendantsOf(e)]);
     const seen = new Set(start);
@@ -90,8 +102,10 @@ export class FocusRule extends Rule {
    * @return {string} For example "focus qname X, calls out, 2 hops".
    */
   describe() {
-    const kinds = this.relations === null ? 'enabled relations' : this.relations.join('+');
-    return `${super.describe()}, ${kinds} ${this.direction}, ${this.hops} hop${this.hops === 1 ? '' : 's'}`;
+    const kinds =
+      this.relations === null ? 'enabled relations' : this.relations.includes('*') ? 'every relation' : this.relations.join('+');
+    const reach = this.hops >= FocusRule.ALL ? 'all the way' : `${this.hops} hop${this.hops === 1 ? '' : 's'}`;
+    return `${super.describe()}, ${kinds} ${this.direction}, ${reach}`;
   }
 
   /**

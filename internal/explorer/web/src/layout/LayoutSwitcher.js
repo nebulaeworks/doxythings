@@ -6,7 +6,7 @@ import { LayoutEngine } from './LayoutEngine.js';
  * one engine.
  */
 export class LayoutSwitcher extends LayoutEngine {
-  /** The key the choice is stored under. @type {string} */
+  /** The key the choice is stored under by default. @type {string} */
   static KEY = 'doxythings.layout';
 
   /** The engines the user can choose from. @type {Array<{id: string, label: string, engine: LayoutEngine}>} */
@@ -18,6 +18,9 @@ export class LayoutSwitcher extends LayoutEngine {
   /** The id of the chosen engine. @type {string} */
   #current;
 
+  /** The key the choice is stored under. @type {string} */
+  #key;
+
   /**
    * Create a switcher.
    *
@@ -26,14 +29,18 @@ export class LayoutSwitcher extends LayoutEngine {
    * @param {?{getItem: Function, setItem: Function}} [storage] Where to
    * remember the choice, such as the browser's localStorage; reads and
    * writes that fail are ignored.
+   * @param {string} [key] The key to store the choice under, so that two
+   * switchers, such as the main view's and the inside view's, remember
+   * their choices apart.
    */
-  constructor(choices, storage = null) {
+  constructor(choices, storage = null, key = LayoutSwitcher.KEY) {
     super();
     this.#choices = choices;
     this.#storage = storage;
+    this.#key = key;
     this.#current = choices[0].id;
     try {
-      const saved = storage?.getItem(LayoutSwitcher.KEY);
+      const saved = storage?.getItem(key);
       if (choices.some((c) => c.id === saved)) this.#current = saved;
     } catch {
       // storage can be blocked; the default stands
@@ -67,7 +74,7 @@ export class LayoutSwitcher extends LayoutEngine {
     if (!this.#choices.some((c) => c.id === id)) return;
     this.#current = id;
     try {
-      this.#storage?.setItem(LayoutSwitcher.KEY, id);
+      this.#storage?.setItem(this.#key, id);
     } catch {
       // the choice still applies for this visit
     }

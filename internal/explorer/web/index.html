@@ -32,9 +32,12 @@
     </div>
   </aside>
   <div id="splitter" class="splitter" role="separator" aria-orientation="vertical" aria-label="Sidebar width: drag, or use the arrow keys; double-click to reset" tabindex="0"></div>
-  <div id="canvas" class="canvas" role="application" aria-label="Code graph"></div>
+  <div id="canvas" class="canvas" role="application" aria-label="Code graph">
+    <dialog id="inside" class="inside" aria-label="Inside view"></dialog>
+  </div>
 </main>
 <div id="menu" class="menu-layer" hidden></div>
+<div id="saved-views" class="saved-views" popover aria-label="Saved views"></div>
 <dialog id="docs" class="docs"></dialog>
 <dialog id="help" class="help" closedby="any" aria-labelledby="help-title">
   <header><strong id="help-title">Help</strong><form method="dialog"><button>Close</button></form></header>

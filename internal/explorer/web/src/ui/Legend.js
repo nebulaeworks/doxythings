@@ -27,6 +27,10 @@ export class Legend extends Component {
         row(RelationSwatch.box('item'), 'A function or variable outside any class'),
         row(text('+ # -'), 'Public, protected, private. Underlined: static. Italics: abstract or pure virtual.'),
         row(text('(12)'), 'Entities inside that are not shown yet. Double-click a box to open it.'),
+        row(
+          Dom.el('span', { class: 'swatch' }, Dom.icon('inside')),
+          'Inside view: the calls, reads and writes between a class’s members, which the picture leaves out, with findings beside it: unused members, methods that could be private, const or static, fields only constructors set, and members that fall into separate groups (tinted). Click the magnifier on the class, or right-click it. Its buttons choose the line kinds and add what the class inherits or what lies outside it.',
+        ),
       ),
       Dom.el('h4', { text: 'Lines' }),
       Dom.el(
@@ -36,7 +40,10 @@ export class Legend extends Component {
           Dom.el('span', { class: 'swatch' }, Dom.icon('filter')),
           'Each relation kind has its own colour and dashes. The filter button in the toolbar lists them: tick the kinds to draw, and hover one to see what it means.',
         ),
-        row(Dom.el('span', { class: 'swatch line faint' }), 'Faint: not certain (through a template, or a possible override)'),
+        row(Dom.el('span', { class: 'swatch line faint' }), 'Faint: not certain (through a template, a possible override, or a call that may change a field)'),
+        row(text('hover'), 'Rest the pointer on a line to see what it says and where in the code it happens; click it for every place'),
+        row(text('⟳ 2'), 'The status line counts the dependency cycles in the picture: boxes that depend on each other round in a circle. Click it to light each in turn.'),
+        row(Dom.el('span', { class: 'swatch' }, Dom.icon('fan-in')), 'Glow, in the filters: boxes glow deeper the more depends on them (fan-in) or the more they depend on (fan-out)'),
       ),
       Dom.el('h4', { text: 'Moving around' }),
       Dom.el(
@@ -47,6 +54,9 @@ export class Legend extends Component {
         row(text('back'), 'The browser’s Back and Forward (or Ctrl+Z and Ctrl+Shift+Z) step through the changes to the view'),
         row(text('scroll'), 'Set the mouse or trackpad switch in the toolbar: with a mouse the wheel zooms, with a trackpad two fingers move the picture. It sets itself the first time it can tell.'),
         row(text('keys'), 'With the picture focused: arrow keys move it, + and − zoom, 0 fits it. ? opens this help.'),
+        row(Dom.el('span', { class: 'swatch' }, Dom.icon('bookmark')), 'Saved views: name the view on screen to come back to it. They stay in this browser; Share gives a link for others.'),
+        row(Dom.el('span', { class: 'swatch' }, Dom.icon('export')), 'Save a picture of the whole view as a PNG'),
+        row(text('impact'), 'Right-click a box, “What depends on this”: everything that uses it in any way, directly or through others, with the lines followed drawn'),
       ),
       Dom.el('h4', { text: 'Entity list' }),
       Dom.el(

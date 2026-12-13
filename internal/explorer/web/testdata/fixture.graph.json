@@ -993,6 +993,22 @@
       ]
     },
     {
+      "kind": "writes",
+      "from": "f:_ZN6shapes6Canvas3addESt10unique_ptrINS_5ShapeESt14default_deleteIS2_EE",
+      "to": "v:shapes::Canvas::shapes_",
+      "weight": 1,
+      "certainty": "possible",
+      "detail": {
+        "via": "call"
+      },
+      "sites": [
+        {
+          "file": "fixture.cpp",
+          "line": 37
+        }
+      ]
+    },
+    {
       "kind": "borrows",
       "from": "f:_ZN6shapes6Canvas4bindERNS_5ShapeE",
       "to": "c:shapes::Shape",

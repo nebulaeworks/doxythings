@@ -11,6 +11,11 @@ import { WheelGestures } from '../render/WheelGestures.js';
 import { Canvas } from '../ui/Canvas.js';
 import { ContextMenu } from '../ui/ContextMenu.js';
 import { DocModal } from '../ui/DocModal.js';
+import { InsideView } from '../ui/InsideView.js';
+import { InsideViewBuilder } from '../derive/InsideViewBuilder.js';
+import { ClassAnalysis } from '../derive/ClassAnalysis.js';
+import { LineTip } from '../ui/LineTip.js';
+import { SavedViews } from '../ui/SavedViews.js';
 import { ExclusionList } from '../ui/ExclusionList.js';
 import { Legend } from '../ui/Legend.js';
 import { FilterPanel } from '../ui/FilterPanel.js';
@@ -67,13 +72,13 @@ export class App {
     const get = (id) => doc.getElementById(id);
 
     const docs = new DocModal(get('docs'), store, bus, config.docBase ?? '');
-    const menu = new ContextMenu(get('menu'), store, bus, docs, views);
     const measurer = doc.createElement('canvas').getContext('2d');
     const measure = (text, font) => {
       measurer.font = font;
       return measurer.measureText(text).width;
     };
-    const notation = new UmlNotation(graph, measure);
+    const insides = new InsideViewBuilder(graph);
+    const notation = new UmlNotation(graph, measure, { marked: (e) => insides.hasLines(e) });
     const elk = new this.#window.ELK();
     const cytoscape = this.#window.cytoscape;
     const choices = [
@@ -100,26 +105,48 @@ export class App {
     const engine = new LayoutSwitcher(choices, storage);
     const reduceMotion = this.#window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     const gestures = new WheelGestures(storage);
-    const makeRenderer = (container, handlers) =>
+    const makeRenderer = (container, handlers, drawn = notation, fitZoom = Infinity) =>
       new CytoscapeRenderer(
         this.#window.cytoscape,
         container,
         doc.documentElement,
         handlers,
-        notation,
+        drawn,
         reduceMotion ? 0 : 450,
         gestures,
+        fitZoom,
       );
+    const tip = new LineTip(doc, graph);
+    const save = (blob, name) => this.#download(blob, name);
+    const inside = new InsideView(get('inside'), store, bus, {
+      builder: insides,
+      analysis: new ClassAnalysis(graph),
+      notation: (note, flag) => new UmlNotation(graph, measure, { rows: false, note, flag }),
+      layouts: (drawn) => new LayoutSwitcher(this.#insideLayouts(elk, drawn), storage, 'doxythings.inside-layout'),
+      makeRenderer: (container, drawn, handlers) => makeRenderer(container, handlers, drawn, 1.25),
+      docs,
+      window: this.#window,
+      tip,
+      save,
+    });
+    const openInside = (id) => {
+      const entity = graph.entity(id);
+      if (entity !== null) inside.open(entity);
+    };
+    const menu = new ContextMenu(get('menu'), store, bus, docs, views, inside);
     const toast = new Toast(doc);
     const say = (text) => toast.show(text);
-    const canvas = new Canvas(get('canvas'), store, bus, views, engine, makeRenderer, menu, say);
+    const canvas = new Canvas(get('canvas'), store, bus, views, engine, makeRenderer, menu, { say, openInside, tip, storage });
+    const saved = new SavedViews(get('saved-views'), store, bus, storage, this.#window.location.pathname, say);
     const toggleSidebar = () => get('main').classList.toggle('sidebar-hidden');
     const help = () => get('help').showModal();
 
     const components = [
       docs,
+      inside,
       menu,
       canvas,
+      saved,
       new Toolbar(get('toolbar'), store, bus, {
         canvas,
         layouts: engine,
@@ -127,14 +154,16 @@ export class App {
         filters: get('filter-ribbon'),
         help,
         share: () => this.#share(say),
+        exportImage: async () => save(await canvas.image(), 'code-view.png'),
+        saved,
         gestures,
         storage,
       }),
       new TreeView(get('tree'), store, bus, views, menu),
-      new EntityPanel(get('entity'), store, bus, views, docs, storage),
+      new EntityPanel(get('entity'), store, bus, views, docs, storage, inside),
       new ExclusionList(get('excluded'), store, bus, get('excluded-summary')),
       new RecipePanel(get('recipe'), store, bus, views, get('recipe-summary')),
-      new FilterPanel(get('filters'), store, bus),
+      new FilterPanel(get('filters'), store, bus, canvas),
       new Legend(get('legend'), store, bus),
     ];
     for (const c of components) c.mount();
@@ -180,10 +209,57 @@ export class App {
   }
 
   /**
+   * The layouts the inside view offers. Layered runs left to right, as the
+   * main view does, with the fields held in the last column, so the methods
+   * read across to the data they work on.
+   *
+   * @param {object} elk An ELK instance.
+   * @param {UmlNotation} notation The inside view's notation.
+   * @return {Array<{id: string, label: string, engine: LayoutEngine}>} The choices.
+   */
+  #insideLayouts(elk, notation) {
+    const fieldsLast = (node) =>
+      node.kindClass === 'variable' ? { 'elk.layered.layering.layerConstraint': 'LAST' } : {};
+    return [
+      {
+        id: 'elk-layered',
+        label: 'ELK · layered',
+        engine: new ElkLayoutEngine(elk, notation, 'layered', { nodeOptions: fieldsLast }),
+      },
+      { id: 'elk-stress', label: 'ELK · stress', engine: new ElkLayoutEngine(elk, notation, 'stress') },
+      { id: 'elk-force', label: 'ELK · force', engine: new ElkLayoutEngine(elk, notation, 'force') },
+      {
+        id: 'cy-fcose',
+        label: 'Cytoscape · fcose',
+        engine: new CytoscapeLayoutEngine(this.#window.cytoscape, notation, 'fcose', { quality: 'default' }),
+      },
+    ];
+  }
+
+  /**
+   * Hand a file to the browser to save, as a download.
+   *
+   * @param {Blob} blob The file's contents.
+   * @param {string} name The file's name.
+   */
+  #download(blob, name) {
+    const doc = this.#window.document;
+    const url = this.#window.URL.createObjectURL(blob);
+    const a = doc.createElement('a');
+    a.href = url;
+    a.download = name;
+    doc.body.append(a);
+    a.click();
+    a.remove();
+    this.#window.setTimeout(() => this.#window.URL.revokeObjectURL(url), 1000);
+  }
+
+  /**
    * Copy the view's link, which holds its recipe, and say so. Where the
    * clipboard cannot be written, the link is shown to copy by hand.
    *
    * @param {function(string): void} say Shows a short message.
+   * @return {Promise<void>} Settles once the link is copied or shown.
    */
   async #share(say) {
     const link = this.#window.location.href;

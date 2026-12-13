@@ -54,6 +54,12 @@ export class CytoscapeRenderer extends Renderer {
   /** The view and layout drawn last, to repaint when the theme changes. @type {?{view: View, layout: Layout}} */
   #last = null;
 
+  /** The most fitting a view on screen may zoom in. @type {number} */
+  #fitZoom;
+
+  /** The glow behind each box that has one, by id; kept across redraws. @type {Map<string, {colour: string, opacity: number}>} */
+  #underlays = new Map();
+
   /**
    * Create a renderer.
    *
@@ -66,9 +72,12 @@ export class CytoscapeRenderer extends Renderer {
    * milliseconds; 0 turns animation off.
    * @param {?WheelGestures} [gestures] Decides whether scrolling zooms or
    * pans; null leaves the wheel to Cytoscape, which zooms.
+   * @param {number} [fitZoom] The most fitting a view on screen may zoom in,
+   * so a small view is not blown up; by default as far as zoom goes.
    */
-  constructor(cytoscape, container, themeRoot, handlers, notation, animationMs = 450, gestures = null) {
+  constructor(cytoscape, container, themeRoot, handlers, notation, animationMs = 450, gestures = null, fitZoom = Infinity) {
     super(handlers);
+    this.#fitZoom = fitZoom;
     if (gestures !== null) this.#listenToWheel(container, gestures);
     this.#notation = notation;
     this.#animationMs = animationMs;
@@ -93,6 +102,13 @@ export class CytoscapeRenderer extends Renderer {
     this.#cy.on('tap', 'edge', (e) => {
       if (!this.#dragged) this.handlers.select(e.target.id(), false);
     });
+    this.#cy.on('mouseover', 'edge', (e) => {
+      const oe = e.originalEvent;
+      if (oe) this.handlers.hover?.(e.target.id(), oe.clientX, oe.clientY);
+    });
+    this.#cy.on('mouseout', 'edge', () => this.handlers.hover?.(null, 0, 0));
+    // The library reports nothing once the pointer has left the picture.
+    container.addEventListener('mouseleave', () => this.handlers.hover?.(null, 0, 0));
     this.#cy.on('cxttap', 'node', (e) => {
       const oe = e.originalEvent;
       this.handlers.context(e.target.id(), oe.clientX, oe.clientY);
@@ -216,13 +232,34 @@ export class CytoscapeRenderer extends Renderer {
   }
 
   /**
-   * Handle a click on a box: select it, or activate it on a double click.
+   * Whether a click on a box landed on its inside view's mark.
+   *
+   * @param {object} event The Cytoscape event.
+   * @return {boolean} True when the box has a mark and the click is on it.
+   */
+  #onMark(event) {
+    const node = this.#last?.view.node(event.target.id());
+    if (!node || !event.position) return false;
+    const n = event.target;
+    const p = n.position();
+    const left = p.x - n.width() / 2;
+    const top = p.y - n.height() / 2;
+    return this.#notation.markAt(node, event.position.x - left, event.position.y - top, n.width());
+  }
+
+  /**
+   * Handle a click on a box: select it, or activate it on a double click,
+   * or open its inside view when the click is on the box's mark.
    *
    * @param {object} event The Cytoscape event.
    */
   #tapped(event) {
     if (this.#dragged) return;
     const id = event.target.id();
+    if (this.#onMark(event)) {
+      this.handlers.inside?.(id);
+      return;
+    }
     const now = Date.now();
     const oe = event.originalEvent;
     this.handlers.select(id, Boolean(oe && (oe.ctrlKey || oe.metaKey || oe.shiftKey)));
@@ -304,6 +341,15 @@ export class CytoscapeRenderer extends Renderer {
       ),
       ...RelationStyle.kinds.map((kind) => line(`edge[kind = "${kind}"]`, RelationStyle.of(kind, ''))),
       { selector: 'edge[certainty != "exact"]', style: { opacity: 0.4 } },
+      {
+        selector: 'node[underColour]',
+        style: {
+          'underlay-color': 'data(underColour)',
+          'underlay-opacity': 'data(underOpacity)',
+          'underlay-padding': 5,
+          'underlay-shape': 'round-rectangle',
+        },
+      },
       { selector: 'edge:selected', style: { width: 3 } },
       {
         selector: 'node.lit',
@@ -344,6 +390,8 @@ export class CytoscapeRenderer extends Renderer {
       ink: c('--ink'),
       muted: c('--muted'),
       border: c('--box-border') || c('--border'),
+      warn: c('--warn'),
+      accent: c('--accent'),
       fills: {
         scope: c('--node-scope'),
         type: c('--node-type'),
@@ -418,6 +466,7 @@ export class CytoscapeRenderer extends Renderer {
         });
       }
       cy.add(elements);
+      this.#applyUnderlays();
       this.#route(view, layout);
       if (layout.edgeStyle === 'curved') cy.edges().style('curve-style', 'bezier');
     });
@@ -425,6 +474,7 @@ export class CytoscapeRenderer extends Renderer {
     let target = null;
     if (fit || before.size === 0 || !this.#allVisible()) {
       cy.fit(undefined, 30);
+      this.#limitFit();
       target = { zoom: cy.zoom(), pan: { ...cy.pan() } };
     }
     if (this.#animationMs > 0 && before.size > 0 && view.nodes.size < CytoscapeRenderer.ANIMATE_BELOW)
@@ -530,6 +580,44 @@ export class CytoscapeRenderer extends Renderer {
   }
 
   /**
+   * Put a coloured glow behind some boxes, such as to show groups or how
+   * busy each box is. It stays until replaced, through redraws.
+   *
+   * @param {?Map<string, {colour: string, opacity: number}>} glows The glow
+   * of each box, by id, with a CSS colour or the name of a CSS variable such
+   * as "--warn"; null or empty for none.
+   */
+  underlay(glows) {
+    this.#underlays = glows ?? new Map();
+    this.#cy.batch(() => this.#applyUnderlays());
+  }
+
+  /**
+   * Give the boxes drawn their glows.
+   */
+  #applyUnderlays() {
+    this.#cy.nodes().forEach((n) => {
+      const glow = this.#underlays.get(n.id());
+      if (glow === undefined) {
+        // Removed data does not restyle the box, so no glow is a clear one.
+        n.data({ underColour: '#000000', underOpacity: 0 });
+        return;
+      }
+      const colour = glow.colour.startsWith('--') ? this.#css(glow.colour) : glow.colour;
+      n.data({ underColour: colour, underOpacity: glow.opacity });
+    });
+  }
+
+  /**
+   * A picture of the whole view, as it looks now.
+   *
+   * @return {Promise<Blob>} A PNG image at twice the screen's scale.
+   */
+  image() {
+    return this.#cy.png({ output: 'blob-promise', full: true, scale: 2, bg: this.#css('--bg') || '#ffffff' });
+  }
+
+  /**
    * Mark which entities are selected.
    *
    * @param {Selection} selection The selected entities.
@@ -540,10 +628,27 @@ export class CytoscapeRenderer extends Renderer {
   }
 
   /**
+   * Zoom back out to the most a fit may zoom in, keeping the picture centred.
+   */
+  #limitFit() {
+    const cy = this.#cy;
+    if (cy.zoom() <= this.#fitZoom) return;
+    cy.zoom(this.#fitZoom);
+    cy.center();
+  }
+
+  /**
    * Fit the whole view on screen.
    */
   fit() {
-    this.#cy.animate({ fit: { padding: 30 } }, { duration: 200 });
+    const cy = this.#cy;
+    if (this.#fitZoom === Infinity) return void cy.animate({ fit: { padding: 30 } }, { duration: 200 });
+    const viewport = { zoom: cy.zoom(), pan: { ...cy.pan() } };
+    cy.fit(undefined, 30);
+    this.#limitFit();
+    const target = { zoom: cy.zoom(), pan: { ...cy.pan() } };
+    cy.viewport(viewport);
+    cy.animate(target, { duration: 200 });
   }
 
   /**
@@ -585,6 +690,7 @@ export class CytoscapeRenderer extends Renderer {
    */
   restyle() {
     this.#cy.style(this.#style());
+    this.#cy.batch(() => this.#applyUnderlays());
     if (this.#last === null) return;
     const palette = this.#palette();
     const { view, layout } = this.#last;

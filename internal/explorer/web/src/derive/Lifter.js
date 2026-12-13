@@ -6,7 +6,8 @@ import { ViewEdge } from './ViewEdge.js';
  * shown is lifted onto the nearest box that is: the box containing each end.
  * Everything of one kind that ends up between the same two boxes merges into
  * one edge that remembers it, so the number of lines follows the number of
- * visible boxes and kinds, not the number of relations underneath.
+ * visible boxes and kinds, not the number of relations underneath. Lines
+ * between members of one class are left out: the inside view shows them.
  */
 export class Lifter {
   /** The graph. @type {Graph} */
@@ -62,6 +63,20 @@ export class Lifter {
   }
 
   /**
+   * Whether two boxes are members of the same class, such as its methods and
+   * fields, rather than types nested in it. Lines between them show how the
+   * class works inside, which the inside view draws instead.
+   *
+   * @param {ViewNode} from One box.
+   * @param {ViewNode} to The other.
+   * @return {boolean} True when both sit directly in the same class's box.
+   */
+  static #withinClass(from, to) {
+    const member = (n) => n.kindClass === 'callable' || n.kindClass === 'variable';
+    return from.parent !== null && from.parent === to.parent && from.parent.kindClass === 'type' && member(from) && member(to);
+  }
+
+  /**
    * Build the edges.
    *
    * @param {RecipeSettings} settings Which relation kinds and certainty
@@ -80,6 +95,7 @@ export class Lifter {
       const to = this.lift(b);
       if (from === null || to === null || from === to || from.contains(to) || to.contains(from))
         continue;
+      if (Lifter.#withinClass(from, to)) continue;
       const key = ViewEdge.key(from.id, to.id, r.kind);
       if (!merged.has(key))
         merged.set(key, new ViewEdge(from, to, r.kind, this.#graph.relationCategory(r.kind)));

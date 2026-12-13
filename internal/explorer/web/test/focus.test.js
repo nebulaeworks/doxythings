@@ -65,6 +65,29 @@ test('revealing inside a focus reopens the box and keeps the focus', () => {
 });
 
 test('a box with only hidden contents says why', () => {
-  assert.match(Canvas.whyEmpty('ir', ['generated', 'generated']), /ir is hidden.*Show generated entities/);
+  assert.match(Canvas.whyEmpty('ir', ['generated', 'generated']), /ir is hidden.*Generated entities” in the filters/);
   assert.match(Canvas.whyEmpty('C', ['access', 'excluded']), /Members shown here.*; or excluded/);
+});
+
+test('a focus that follows named kinds, or every kind, draws the lines it followed', async () => {
+  const { fixtureGraph, byName } = await import('./fixture.js');
+  const { ViewDeriver } = await import('../src/derive/ViewDeriver.js');
+  const { Recipe } = await import('../src/recipe/Recipe.js');
+  const { FocusRule } = await import('../src/recipe/FocusRule.js');
+  const { Matcher } = await import('../src/recipe/Matcher.js');
+  const g = fixtureGraph();
+  const m = new Matcher({ qname: 'shapes::Shape' });
+  const derive = (rule) => new ViewDeriver().derive(g, Recipe.empty().withRule(rule));
+  const kinds = (v) => new Set(v.edges.map((e) => e.kind));
+  const enabled = derive(new FocusRule(m, null, 'in', FocusRule.ALL));
+  assert.ok(!kinds(enabled).has('uses-type'), 'the enabled kinds alone leave uses-type out');
+  const typed = derive(new FocusRule(m, ['uses-type'], 'in', 1));
+  assert.ok(kinds(typed).has('uses-type'), 'following uses-type draws it, though the filter has it off');
+  const every = derive(new FocusRule(m, FocusRule.EVERY, 'in', FocusRule.ALL));
+  assert.ok(every.nodes.size > enabled.nodes.size, 'every kind reaches more of what depends on Shape');
+  assert.ok(kinds(every).has('uses-type') && kinds(every).has('transfers'));
+  assert.match(new FocusRule(m, FocusRule.EVERY, 'in', FocusRule.ALL).describe(), /every relation in, all the way/);
+  const uses = g.incoming(byName(g, 'shapes::Shape')).find((r) => r.kind === 'uses-type');
+  assert.equal(enabled.counts(uses), false, 'the view says the filters hide a uses-type relation');
+  assert.equal(every.counts(uses), true, 'unless a focus followed it');
 });

@@ -13,23 +13,31 @@ import { UmlText } from './UmlText.js';
  *
  * Layout engines ask it for sizes and padding; the renderer asks it for the
  * figure to draw. An open type whose members are all closed lays its members
- * out itself, as rows, so a layout engine treats it as a single box.
+ * out itself, as rows, so a layout engine treats it as a single box, unless
+ * the notation is made without rows, as the inside view's is: there every
+ * member is a box of its own.
+ *
+ * A class with an inside view gets a mark in the corner of its head, a small
+ * magnifying glass, which opens the inside view when clicked.
  */
 export class UmlNotation {
   /**
    * A line of text. x is from the left of the box unless anchor is "middle",
    * which centres it; y is the middle of the line.
    *
-   * @typedef {{text: string, x: number, y: number, anchor: string, size: number, bold: boolean, italic: boolean, underline: boolean, muted: boolean}} FigureText
+   * tone, when set, colours it: "warn" for what probably wants changing,
+   * "accent" for what may.
+   *
+   * @typedef {{text: string, x: number, y: number, anchor: string, size: number, bold: boolean, italic: boolean, underline: boolean, muted: boolean, tone: ?string}} FigureText
    */
 
   /**
    * What to draw in a box: its shape ("class", "package", "item" or "row"),
    * the core class whose colour fills it, the heights of the lines across it
    * that separate compartments, and its texts. open is true for a box drawn
-   * around other boxes.
+   * around other boxes. mark, when set, is where the inside view's mark goes.
    *
-   * @typedef {{shape: string, fill: string, rounded: boolean, open: boolean, tab: ?{width: number, height: number}, rules: number[], texts: FigureText[]}} Figure
+   * @typedef {{shape: string, fill: string, rounded: boolean, open: boolean, tab: ?{width: number, height: number}, rules: number[], texts: FigureText[], mark: ?{x: number, y: number, size: number}}} Figure
    */
 
   /** The space between text and the sides of a box. @type {number} */
@@ -49,6 +57,15 @@ export class UmlNotation {
 
   /** The height of a package's tab when it is closed. @type {number} */
   static TAB_CLOSED = 8;
+
+  /** The space between the texts after a member's name. @type {number} */
+  static GAP = 8;
+
+  /** The size of the inside view's mark. @type {number} */
+  static MARK = 12;
+
+  /** The space between the mark and the corner of the box. @type {number} */
+  static MARK_INSET = 4;
 
   /** The height of a box holding one member. @type {number} */
   static ITEM_HEIGHT = 26;
@@ -80,17 +97,39 @@ export class UmlNotation {
   /** The plan of each box, worked out once. @type {WeakMap<ViewNode, object>} */
   #plans = new WeakMap();
 
+  /** Whether an open class lays its members out as rows. @type {boolean} */
+  #rows;
+
+  /** Whether a class's head carries the inside view's mark. @type {function(Entity): boolean} */
+  #marked;
+
+  /** A short note written after a member, or "" for none. @type {function(Entity): string} */
+  #note;
+
+  /** A word or two flagging a member, or null for none. @type {function(Entity): ?{text: string, tone: string}} */
+  #flag;
+
   /**
    * Create the notation.
    *
    * @param {Graph} graph The graph the views come from.
    * @param {function(string, string): number} measure Returns the width in
    * pixels of a text in a CSS font, such as "600 12px system-ui".
+   * @param {{rows: ?boolean, marked: ?function(Entity): boolean, note: ?function(Entity): string, flag: ?function(Entity): ?{text: string, tone: string}}} [options]
+   * rows: false draws every member of an open class as a box of its own
+   * (true by default); marked: which classes get the inside view's mark
+   * (none by default); note: a short quiet text after a member drawn as a
+   * box (none by default); flag: a coloured word or two before the note,
+   * with its tone, "warn" or "accent" (none by default).
    */
-  constructor(graph, measure) {
+  constructor(graph, measure, options = {}) {
     this.#graph = graph;
     this.#measure = measure;
     this.#text = new UmlText(graph);
+    this.#rows = options.rows ?? true;
+    this.#marked = options.marked ?? (() => false);
+    this.#note = options.note ?? (() => '');
+    this.#flag = options.flag ?? (() => null);
   }
 
   /**
@@ -114,6 +153,7 @@ export class UmlNotation {
    */
   ownsLayout(node) {
     return (
+      this.#rows &&
       node.kindClass === 'type' &&
       node.children.length > 0 &&
       node.children.every((c) => c.children.length === 0)
@@ -196,6 +236,37 @@ export class UmlNotation {
   }
 
   /**
+   * Whether a point in a box is on its inside view's mark, with a little
+   * room around it so it is easy to hit.
+   *
+   * @param {ViewNode} node The box.
+   * @param {number} x The distance from the box's left side, in pixels.
+   * @param {number} y The distance from the box's top, in pixels.
+   * @param {number} width The box's width, from the layout.
+   * @return {boolean} True when the point is on the mark.
+   */
+  markAt(node, x, y, width) {
+    const mark = this.#markPlace(node, width);
+    if (mark === null) return false;
+    const slack = 3;
+    return x >= mark.x - slack && x <= mark.x + mark.size + slack && y >= mark.y - slack && y <= mark.y + mark.size + slack;
+  }
+
+  /**
+   * Where the inside view's mark goes in a box.
+   *
+   * @param {ViewNode} node The box.
+   * @param {number} width The box's width.
+   * @return {?{x: number, y: number, size: number}} Its place from the box's
+   * top-left corner, or null when the box has no mark.
+   */
+  #markPlace(node, width) {
+    if (!this.#plan(node).mark) return null;
+    const N = UmlNotation;
+    return { x: width - N.MARK - N.MARK_INSET, y: N.MARK_INSET, size: N.MARK };
+  }
+
+  /**
    * What to draw in a box of a given size.
    *
    * @param {ViewNode} node The box.
@@ -206,7 +277,7 @@ export class UmlNotation {
   figure(node, width, height) {
     const plan = this.#plan(node);
     const mid = (text) => ({ ...text, x: width / 2, anchor: 'middle' });
-    const base = { fill: plan.fill, rounded: false, open: node.children.length > 0, tab: null };
+    const base = { fill: plan.fill, rounded: false, open: node.children.length > 0, tab: null, mark: null };
     switch (plan.shape) {
       case 'row':
         return { ...base, shape: 'row', rules: [], texts: plan.head.map((t) => ({ ...t, x: UmlNotation.SIDE - 1 })) };
@@ -225,20 +296,23 @@ export class UmlNotation {
         return {
           ...base,
           shape: 'class',
+          mark: this.#markPlace(node, width),
           rules: plan.rules,
           texts: [
             ...plan.head.map(mid),
             ...plan.lines.map(mid),
           ],
         };
-      default:
-        return {
-          ...base,
-          shape: 'item',
-          rounded: node.kindClass === 'callable',
-          rules: [],
-          texts: plan.head.map((t) => (base.open ? { ...t, x: UmlNotation.SIDE, anchor: 'start' } : mid(t))),
-        };
+      default: {
+        const left = base.open || plan.tail.length > 0;
+        const texts = plan.head.map((t) => (left ? { ...t, x: UmlNotation.SIDE, anchor: 'start' } : mid(t)));
+        let x = width - UmlNotation.SIDE;
+        for (const t of [...plan.tail].reverse()) {
+          texts.push({ ...t, x, anchor: 'end' });
+          x -= t.width + UmlNotation.GAP;
+        }
+        return { ...base, shape: 'item', rounded: node.kindClass === 'callable', rules: [], texts };
+      }
     }
   }
 
@@ -267,7 +341,7 @@ export class UmlNotation {
   #makePlan(node) {
     if (node.parent !== null && this.ownsLayout(node.parent)) return this.#rowPlan(node);
     if (node.kindClass === 'scope') return this.#packagePlan(node);
-    if (node.kindClass === 'type') return this.#classPlan(node);
+    if (node.kindClass === 'type') return this.#withMark(node, this.#classPlan(node));
     return this.#itemPlan(node);
   }
 
@@ -291,7 +365,7 @@ export class UmlNotation {
    * @return {FigureText} The text, with its width in `width`.
    */
   #line(text, y, style = {}) {
-    const t = { size: 12, bold: false, italic: false, underline: false, muted: false, ...style };
+    const t = { size: 12, bold: false, italic: false, underline: false, muted: false, tone: null, ...style };
     const font = UmlNotation.font(t.size, t.bold, t.italic);
     let shown = text;
     if (this.#measure(shown, font) > UmlNotation.MAX_TEXT) {
@@ -448,6 +522,21 @@ export class UmlNotation {
   }
 
   /**
+   * Give a class's plan the inside view's mark when it has one, widening
+   * the box so the name, which is centred, stays clear of it.
+   *
+   * @param {ViewNode} node The class's box.
+   * @param {object} plan Its plan.
+   * @return {object} The plan, marked or not.
+   */
+  #withMark(node, plan) {
+    if (!this.#marked(node.entity)) return { ...plan, mark: false };
+    const room = 2 * (UmlNotation.MARK + UmlNotation.MARK_INSET + 2);
+    const name = Math.max(...plan.head.map((t) => t.width + 2 * UmlNotation.SIDE));
+    return { ...plan, mark: true, width: Math.max(plan.width, Math.ceil(name + room)) };
+  }
+
+  /**
    * The plan of anything else, such as a function or a variable: a box with
    * the member written as UML does.
    *
@@ -458,6 +547,15 @@ export class UmlNotation {
     const entity = node.entity;
     const h = UmlNotation.ITEM_HEIGHT;
     const head = [this.#line(this.#counted(node, this.#text.member(entity)), h / 2, this.#text.style(entity))];
-    return { shape: 'item', fill: node.kindClass, head, headHeight: h, width: this.#widthFor(head, 60), height: h };
+    const tail = [];
+    const flag = this.#flag(entity);
+    if (flag) tail.push(this.#line(flag.text, h / 2, { size: 11, bold: true, tone: flag.tone }));
+    const text = this.#note(entity);
+    if (text) tail.push(this.#line(text, h / 2, { size: 11, muted: true }));
+    const width =
+      tail.length === 0
+        ? this.#widthFor(head, 60)
+        : Math.ceil(head[0].width + tail.reduce((sum, t) => sum + t.width + UmlNotation.GAP + 4, 0) + 2 * UmlNotation.SIDE);
+    return { shape: 'item', fill: node.kindClass, head, headHeight: h, tail, width, height: h };
   }
 }

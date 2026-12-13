@@ -28,9 +28,12 @@ export class View {
    * @param {boolean} focused Whether a focus rule narrowed the view.
    * @param {function(Entity): ?string} [why] Says why an entity is not drawn
    * when something other than collapsing hides it.
+   * @param {function(Relation): boolean} [counts] Says whether the filters
+   * let a relation be drawn: its kind and its certainty.
    */
-  constructor(roots, nodes, edges, stale, focused, why = () => null) {
+  constructor(roots, nodes, edges, stale, focused, why = () => null, counts = () => true) {
     this.#why = why;
+    this.#counts = counts;
     this.roots = roots;
     this.nodes = nodes;
     this.edges = edges;
@@ -40,6 +43,21 @@ export class View {
 
   /** Says why an entity is not drawn. @type {function(Entity): ?string} */
   #why;
+
+  /** Says whether the filters let a relation be drawn. @type {function(Relation): boolean} */
+  #counts;
+
+  /**
+   * Whether the filters let a relation be drawn, by its kind (with any
+   * override for its ends, or a focus that followed it) and its certainty.
+   * Its ends may still be hidden; see hiddenReason.
+   *
+   * @param {Relation} relation The relation.
+   * @return {boolean} True when the filters allow it.
+   */
+  counts(relation) {
+    return this.#counts(relation);
+  }
 
   /**
    * Why an entity is not drawn, when it is hidden on purpose.

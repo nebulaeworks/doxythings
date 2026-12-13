@@ -33,7 +33,7 @@ export class ContextMenu extends Component {
    * An item of the menu. A null item is a separator.
    *
    * @typedef {{label: string, action: ?function(): void, disabled: boolean,
-   *   why: string, checked: ?boolean, radio: boolean, keepOpen: boolean,
+   *   why: string, title: ?string, checked: ?boolean, radio: boolean, keepOpen: boolean,
    *   key: ?string, submenu: ?function(): Array<?MenuItem>}} MenuItem
    */
 
@@ -61,6 +61,9 @@ export class ContextMenu extends Component {
   /** How the next focus is done: direction and relation kind ("" for the enabled ones). @type {{direction: string, relations: string}} */
   #focus = { direction: 'both', relations: '' };
 
+  /** Shows a class's inside view. @type {?InsideView} */
+  #inside;
+
   /**
    * Create the menu.
    *
@@ -69,11 +72,14 @@ export class ContextMenu extends Component {
    * @param {CommandBus} bus Carries out the user's actions.
    * @param {DocModal} docs Shows documentation.
    * @param {ViewService} views The current view.
+   * @param {?InsideView} [inside] Shows a class's inside view; null offers
+   * none.
    */
-  constructor(root, store, bus, docs, views) {
+  constructor(root, store, bus, docs, views, inside = null) {
     super(root, store, bus);
     this.#docs = docs;
     this.#views = views;
+    this.#inside = inside;
     document.addEventListener('click', () => this.close());
     document.addEventListener('keydown', (e) => {
       if (this.root.hidden) return;
@@ -235,6 +241,11 @@ export class ContextMenu extends Component {
       ...this.#openItems(targets, empty),
       this.#item('Expand all levels', all((e) => new ExpandCommand(e.id, view, 99)), { disabled: empty }),
       this.#submenu(view.focused ? 'Add to focus' : 'Focus', 'focus', () => this.#focusItems(targets)),
+      this.#item(
+        several ? 'What depends on these' : 'What depends on this',
+        all((e) => new AddRuleCommand(new FocusRule(where(e), FocusRule.EVERY, 'in', FocusRule.ALL))),
+        { title: 'Everything that uses it in any way, directly or through others: what a change to it could affect' },
+      ),
       !several && reason === 'excluded'
         ? this.#item('Include', () => this.#include(entity))
         : this.#item('Exclude', all((e) => new AddRuleCommand(new ExcludeRule(where(e)))), {
@@ -246,8 +257,15 @@ export class ContextMenu extends Component {
       items.push(null, this.#submenu('Relations here', 'relations', () => this.#overrideItems('relations', this.#relationKinds(), entity)));
       if (graph.descendantsOf(entity).some((d) => d.access))
         items.push(this.#submenu('Members shown here', 'access', () => this.#overrideItems('access', ['public', 'protected', 'private'], entity)));
+      items.push(null);
+      if (this.#inside !== null && graph.kindClass(entity) === 'type')
+        items.push(
+          this.#item('Inside view…', () => this.#inside.open(entity), {
+            disabled: !this.#inside.available(entity),
+            why: 'It has no methods or fields to show.',
+          }),
+        );
       items.push(
-        null,
         this.#item('Show documentation', () => this.#docs.open(entity), {
           disabled: !entity.doc?.href || !this.#docs.available,
           why: 'This entity has no documentation link. Build the explorer with --tagfile and --docs.',
@@ -386,8 +404,8 @@ export class ContextMenu extends Component {
    *
    * @param {string} label The text.
    * @param {function(): void} action What it does.
-   * @param {object} [options] disabled, why (shown when disabled), checked,
-   * radio and keepOpen.
+   * @param {object} [options] disabled, why (shown when disabled), title
+   * (shown on hover otherwise), checked, radio and keepOpen.
    * @return {MenuItem} The item.
    */
   #item(label, action, options = {}) {
@@ -467,7 +485,7 @@ export class ContextMenu extends Component {
           role: checkable ? (item.radio ? 'menuitemradio' : 'menuitemcheckbox') : 'menuitem',
           ...(checkable ? { 'aria-checked': String(item.checked) } : {}),
           ...(item.submenu ? { 'aria-haspopup': 'menu', 'aria-expanded': 'false', 'data-key': item.key } : {}),
-          ...(item.disabled && item.why ? { title: item.why } : {}),
+          ...(item.disabled && item.why ? { title: item.why } : item.title ? { title: item.title } : {}),
         },
         on: {
           click: (e) => {

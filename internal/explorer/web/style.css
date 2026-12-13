@@ -1,6 +1,6 @@
 :root {
   --bg: #fafbfc; --panel: #ffffff; --ink: #1c2330; --muted: #667085; --border: #c8d0dc;
-  --accent: #1d6fdc; --hover: #eef3fb; --warn: #b54708;
+  --accent: #1d6fdc; --hover: #eef3fb; --warn: #b54708; --heat: #f76707;
   --node-scope: #dce8fb; --node-type: #f4f7fd; --node-callable: #f6ecd9; --node-variable: #e6f3e9;
   --edge-structure: #7a8394; --edge-behaviour: #1d6fdc; --edge-ownership: #8a4fd6; --edge-data: #d9822b;
   --edge-other: #7a8394; --box-border: #8d97a8;
@@ -11,7 +11,7 @@
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
     --bg: #14181f; --panel: #1b212b; --ink: #e4e8ef; --muted: #98a2b3; --border: #3a4352;
-    --accent: #5ea0ff; --hover: #232c3a; --warn: #fdb022;
+    --accent: #5ea0ff; --hover: #232c3a; --warn: #fdb022; --heat: #ff922b;
     --node-scope: #26364f; --node-type: #202938; --node-callable: #3a3226; --node-variable: #243a2c;
     --edge-structure: #98a2b3; --edge-behaviour: #5ea0ff; --edge-ownership: #b58cf0; --edge-data: #f0a35c;
     --edge-other: #98a2b3; --box-border: #5d6879;
@@ -234,3 +234,53 @@ dialog.help[open] { display: flex; flex-direction: column; }
 dialog.help header { display: flex; gap: 12px; align-items: center; justify-content: space-between; padding: 8px 14px; border-bottom: 1px solid var(--border); }
 dialog.help form { margin: 0; }
 dialog.help .help-body { overflow: auto; padding: 4px 16px 14px; }
+
+/* The inside view: a panel over the picture, leaving the sidebar free. */
+dialog.inside { position: absolute; inset: 10px; width: auto; height: auto; max-width: none; max-height: none; margin: 0; padding: 0; z-index: 20; border: 1px solid var(--border); border-radius: 10px; background: var(--bg); color: var(--ink); box-shadow: 0 6px 28px rgba(0, 0, 0, .28); }
+dialog.inside[open] { display: flex; flex-direction: column; }
+dialog.inside header { display: flex; gap: 6px; align-items: center; padding: 6px 10px; border-bottom: 1px solid var(--border); background: var(--panel); border-radius: 10px 10px 0 0; }
+dialog.inside .inside-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+dialog.inside .inside-title code { font-weight: 600; }
+dialog.inside button.tool { display: inline-flex; align-items: center; justify-content: center; width: 30px; height: 28px; padding: 0; }
+dialog.inside button.tool[aria-pressed=true] { border-color: var(--accent); color: var(--accent); background: var(--hover); }
+dialog.inside .surface { flex: 1; min-height: 0; }
+dialog.inside .inside-hint { margin: 0; padding: 5px 12px; font-size: 12px; border-top: 1px solid var(--border); }
+
+/* The note over a line under the pointer. */
+.line-tip { position: fixed; z-index: 50; max-width: 420px; padding: 5px 9px; border: 1px solid var(--border); border-radius: 6px; background: var(--panel); color: var(--ink); font-size: 12px; box-shadow: 0 3px 12px rgba(0, 0, 0, .2); pointer-events: none; }
+.line-tip .muted { font-size: 11px; overflow-wrap: anywhere; }
+
+/* The inside view's line kinds, body and findings. */
+dialog.inside .inside-kinds { display: flex; gap: 3px; flex-wrap: wrap; }
+dialog.inside .kind-chip { display: inline-flex; align-items: center; padding: 0 3px; height: 28px; opacity: .45; }
+dialog.inside .kind-chip[aria-pressed=true] { opacity: 1; border-color: var(--accent); background: var(--hover); }
+dialog.inside .kind-chip .swatch.rel svg { display: block; }
+dialog.inside .inside-body { flex: 1; min-height: 0; display: flex; }
+dialog.inside .inside-body .surface { flex: 1; min-width: 0; }
+dialog.inside .inside-findings { width: 290px; flex: none; overflow: auto; padding: 4px 12px 10px; border-left: 1px solid var(--border); background: var(--panel); border-radius: 0 0 10px 0; font-size: 13px; }
+dialog.inside .inside-findings h4 { margin: 8px 0 4px; }
+dialog.inside .findings { list-style: none; margin: 0; padding: 0; }
+dialog.inside .finding { display: block; width: 100%; text-align: left; border: 0; border-radius: 6px; padding: 4px 6px; background: none; }
+dialog.inside .finding:hover { background: var(--hover); }
+dialog.inside .finding-tag { display: inline-block; margin-right: 6px; font-size: 11px; font-weight: 600; color: var(--accent); }
+dialog.inside .finding.warn .finding-tag { color: var(--warn); }
+
+/* The status line's cycle report and glow note. */
+.status .cycles { margin-left: 8px; font-size: inherit; }
+
+/* Saved views: a list that drops down from the toolbar. */
+.saved-views { position: fixed; inset: auto; margin: 0; width: 280px; padding: 6px 10px 10px; border: 1px solid var(--border); border-radius: 8px; background: var(--panel); color: var(--ink); box-shadow: 0 6px 24px rgba(0, 0, 0, .22); }
+.saved-views h4 { margin: 4px 0 6px; }
+.saved-views .saved-list { list-style: none; margin: 0 0 8px; padding: 0; max-height: 50vh; overflow: auto; }
+.saved-views .saved-list li { display: flex; gap: 4px; }
+.saved-views .saved-name { flex: 1; text-align: left; border: 0; background: none; }
+.saved-views .saved-name:hover { background: var(--hover); }
+.saved-views .saved-remove { border: 0; background: none; color: var(--muted); }
+.saved-views .saved-new { display: flex; gap: 6px; }
+.saved-views .saved-new input { flex: 1; min-width: 0; }
+
+/* Uses and Used by: what the filters hide, when listed. */
+.relations li.filtered { opacity: .5; }
+.relations .filtered-note { font-size: 12px; margin: 4px 0 8px; }
+.relations .list-controls { display: inline-flex; gap: 4px; align-items: center; margin-left: auto; }
+details.fold > summary .list-controls .icon-switch { margin-left: 0; }

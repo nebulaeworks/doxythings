@@ -43,6 +43,9 @@ export class DeriveContext {
   /** The kept entities and their ancestors, built on first use. @type {?Set<string>} */
   #keptWithAncestors = null;
 
+  /** Relation kinds a focus followed, which are drawn whatever the filter says; null for every kind. @type {?Set<string>} */
+  #drawn = new Set();
+
   /**
    * Create a context.
    *
@@ -143,13 +146,25 @@ export class DeriveContext {
    * @return {boolean} True when the relation counts.
    */
   relationEnabled(relation) {
-    let on = this.enabledRelations.includes(relation.kind);
+    let on = this.enabledRelations.includes(relation.kind) || this.#drawn === null || this.#drawn.has(relation.kind);
     for (const o of this.#relationOverrides) {
       if (!o.ids.has(relation.from) && !o.ids.has(relation.to)) continue;
       if (o.show.has(relation.kind)) on = true;
       if (o.hide.has(relation.kind)) on = false;
     }
     return on;
+  }
+
+  /**
+   * Draw some relation kinds whatever the filter says, as a focus that
+   * followed them asks. Overrides for an entity still apply.
+   *
+   * @param {?string[]} kinds The kinds, or null for every kind.
+   */
+  draw(kinds) {
+    if (this.#drawn === null) return;
+    if (kinds === null) this.#drawn = null;
+    else for (const k of kinds) this.#drawn.add(k);
   }
 
   /**

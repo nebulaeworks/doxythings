@@ -1,5 +1,6 @@
 import { Component } from './Component.js';
 import { Dom } from './Dom.js';
+import { IconSwitch } from './IconSwitch.js';
 import { RelationSwatch } from './RelationSwatch.js';
 import { SettingsCommand } from '../state/SettingsCommand.js';
 import { RecipeSettings } from '../recipe/RecipeSettings.js';
@@ -13,9 +14,27 @@ import { CERTAINTY_ORDER } from '../model/Relation.js';
  * the list is also the key to the lines; hovering one says what it means.
  *
  * The filters travel with the view's link but are not steps of its recipe:
- * changing one does not add a rule.
+ * changing one does not add a rule. The band also holds what the boxes glow
+ * by, which is the reader's own and stays out of the link.
  */
 export class FilterPanel extends Component {
+  /** What the boxes glow by, when the canvas can show it. @type {?{heat: string, setHeat: function(string): void}} */
+  #glow;
+
+  /**
+   * Create the band.
+   *
+   * @param {HTMLElement} root The element to draw in.
+   * @param {Store} store The application state.
+   * @param {CommandBus} bus Carries out the user's actions.
+   * @param {?{heat: string, setHeat: function(string): void}} [glow] What
+   * the boxes glow by, such as the canvas; null leaves the choice out.
+   */
+  constructor(root, store, bus, glow = null) {
+    super(root, store, bus);
+    this.#glow = glow;
+  }
+
   /** What each relation kind's line means, for the kinds UML has words for. @type {Object<string, string>} */
   static MEANING = Object.freeze({
     inherits: 'A inherits from B. UML generalisation: the hollow triangle is at B.',
@@ -143,6 +162,24 @@ export class FilterPanel extends Component {
           ],
           'divided',
         ),
+        this.#glow === null
+          ? null
+          : this.#group(
+              'Glow',
+              [
+                new IconSwitch(
+                  'What the boxes glow by',
+                  [
+                    { id: 'none', label: 'No glow', icon: 'heat-none' },
+                    { id: 'in', label: 'Fan-in: the more that depends on a box, the deeper it glows', icon: 'fan-in' },
+                    { id: 'out', label: 'Fan-out: the more a box depends on, the deeper it glows', icon: 'fan-out' },
+                  ],
+                  this.#glow.heat,
+                  (id) => this.#glow.setHeat(id),
+                ).element,
+              ],
+              'divided',
+            ),
         Dom.el(
           'div',
           { class: 'filter-end' },
