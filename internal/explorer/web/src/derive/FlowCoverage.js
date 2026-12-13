@@ -42,14 +42,14 @@ export class FlowCoverage {
         const ran = counts.filter((n) => n > 0).length;
         steps.set(node.id, ran === counts.length ? 'run' : ran === 0 ? 'never' : 'partial');
       }
-      const deciding = node.kind === 'if' || node.kind === 'loop' || node.kind === 'switch';
+      const deciding = ['if', 'loop-frame', 'switch', 'next'].includes(node.kind);
       if (deciding && total > 0 && taken < total && steps.get(node.id) !== 'never') decisions.set(node.id, { total, taken });
     }
-    // A point where ways meet, such as the end of a loop's body, has no
-    // lines of its own: it is never reached when nothing leading to it ran.
+    // A loop's "next iteration" has no lines of its own: it is never
+    // reached when nothing leading to it ran.
     const never = new Set([...steps].filter(([, s]) => s === 'never').map(([id]) => id));
     for (const node of chart.nodes) {
-      if (node.kind !== 'join') continue;
+      if (node.kind !== 'next' || node.lines) continue;
       const into = chart.edges.filter((e) => e.to === node.id);
       if (into.length > 0 && into.every((e) => never.has(e.from))) never.add(node.id);
     }

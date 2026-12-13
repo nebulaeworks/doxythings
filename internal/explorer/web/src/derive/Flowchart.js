@@ -9,8 +9,12 @@
  *   main one, drawn straight on; a way that returns, throws or jumps leaves
  *   to the side, so a guard reads as a guard. An else-if chain is a ladder:
  *   its "no" ways are the main line, each "yes" a rung.
- * - A loop sits in a frame. Every way round meets at one point and goes
- *   back to the head once; break leaves the frame and continue goes round.
+ * - A loop is a frame titled with its head. Its body runs down to
+ *   a "next iteration" box, as continue does: nothing leads back up, the
+ *   frame says it repeats. The loop is left from the frame's foot when it
+ *   is done, or by a break; a loop that never ends by itself, such as
+ *   while (true), has no such way. A do-while asks its question in the
+ *   box at the foot.
  * - A try block sits in a frame, and its handlers hang off the frame: any
  *   of it may throw. A throw inside it leads to the handler that catches
  *   its type.
@@ -28,10 +32,13 @@ export class Flowchart {
   /** Marks a call of the function itself. @type {string} */
   static RECURSION = ' ↻';
 
+  /** The way into the top of a loop's frame: its first step is where the frame starts, with no line to it. @type {{from: null, label: string}} */
+  static #TOP = Object.freeze({ from: null, label: '' });
+
   /** The boxes made so far. @type {Array<{id: string, kind: string, label: string, lines: ?number[], parent: ?string}>} */
   #nodes = [];
 
-  /** The ways made so far. @type {Array<{id: string, from: string, to: string, label: string, main: boolean, back: boolean}>} */
+  /** The ways made so far. @type {Array<{id: string, from: string, to: string, label: string, main: boolean}>} */
   #edges = [];
 
   /** The source, or null when the site has none. @type {?SourceText} */
@@ -68,12 +75,11 @@ export class Flowchart {
    * @param {?SourceText} source The file it is defined in, or null for
    * boxes that only say what kind of step they are.
    * @return {{nodes: Array<{id: string, kind: string, label: string, lines: ?number[], parent: ?string, exits: boolean, quiet: boolean}>, edges: Array<{id: string, from: string, to: string, label: string, main: boolean}>}}
-   * The boxes, each with its kind (start, end, do, if, loop, switch, catch,
-   * return, throw, jump, join, loop-frame or try-frame), label, source
+   * The boxes, each with its kind (start, end, do, if, switch, catch,
+   * return, throw, jump, next, loop-frame or try-frame), label, source
    * lines and the frame it sits in; whether it is a way out of the
    * function; and whether it only declares or discards. Then the ways
-   * between them, labelled where there is a choice, the main ones and those
-   * back up to a loop's head marked.
+   * between them, labelled where there is a choice, the main ones marked.
    */
   static build(entity, source) {
     return new Flowchart(entity, source).#build(entity);
@@ -118,14 +124,13 @@ export class Flowchart {
    *
    * @param {Array<{from: string, label: string, main: ?boolean}>} ports The loose ends.
    * @param {string} to The box.
-   * @param {boolean} [back] Whether the ways lead back up to the head of a
-   * loop.
    */
-  #link(ports, to, back = false) {
+  #link(ports, to) {
     for (const p of ports) {
+      if (p.from === null) continue; // the top of a loop's frame
       const label = p.label ?? '';
       if (this.#edges.some((e) => e.from === p.from && e.to === to && e.label === label)) continue;
-      this.#edges.push({ id: `e${this.#edges.length}`, from: p.from, to, label, main: p.main ?? false, back });
+      this.#edges.push({ id: `e${this.#edges.length}`, from: p.from, to, label, main: p.main ?? false });
     }
   }
 
@@ -147,13 +152,15 @@ export class Flowchart {
    * Draw steps inside a new frame.
    *
    * @param {string} kind "loop-frame" or "try-frame".
-   * @param {string} label The frame's caption.
+   * @param {string} label The frame's title.
+   * @param {?object} step The step the title shows, for its lines, or
+   * null.
    * @param {function(string): *} draw Draws what the frame holds, given
    * its id.
    * @return {*} What draw returns.
    */
-  #framed(kind, label, draw) {
-    const id = this.#node(kind, label, null);
+  #framed(kind, label, step, draw) {
+    const id = this.#node(kind, label, step);
     this.#frames.push(id);
     try {
       return draw(id);
@@ -268,30 +275,31 @@ export class Flowchart {
   }
 
   /**
-   * Draw a for or while loop in a frame: the head decides, the body runs,
-   * and every way round meets before going back to the head.
+   * Draw a for or while loop: a frame titled with the head, its body
+   * starting at the top and its ways round meeting at "next iteration".
    *
    * @param {object} step The step.
    * @param {string} text The head.
    * @param {Array<{from: string, label: string}>} ports The ways in.
-   * @return {Array<{from: string, label: string}>} The ways out: when the
-   * head says no, and the breaks.
+   * @return {Array<{from: string, label: string}>} The ways out: from the
+   * frame when the loop is done, unless it never ends by itself, and the
+   * breaks.
    */
   #loop(step, text, ports) {
-    return this.#framed('loop-frame', '', () => {
-      const head = this.#node('loop', this.#mark(Flowchart.#tidy(text)) || step.k, step);
-      this.#link(ports, head);
+    const head = Flowchart.#tidy(text);
+    return this.#framed('loop-frame', this.#mark(head) || step.k, step, (frame) => {
+      this.#link(ports, frame);
       const inner = { breaks: [], continues: [] };
-      const each = step.k === 'range' ? 'each' : 'yes';
-      const round = [...this.#seq(step.body, [{ from: head, label: each, main: true }], inner), ...inner.continues];
-      this.#back(round, head);
-      return [{ from: head, label: step.k === 'range' ? 'done' : 'no' }, ...inner.breaks];
+      const round = [...this.#seq(step.body, [Flowchart.#TOP], inner), ...inner.continues];
+      if (round.length > 0) this.#link(round, this.#node('next', 'next iteration', null));
+      const done = Flowchart.#endless(head) ? [] : [{ from: frame, label: 'done', main: true }];
+      return [...done, ...inner.breaks];
     });
   }
 
   /**
-   * Draw a do-while loop in a frame: the body first, then the decision
-   * leading back to it.
+   * Draw a do-while loop: a frame titled "do", with the body first and, at
+   * its foot, the question whether to go round again.
    *
    * @param {object} step The step.
    * @param {string} text The "while (…)" after the body.
@@ -299,32 +307,28 @@ export class Flowchart {
    * @return {Array<{from: string, label: string}>} The ways out.
    */
   #doWhile(step, text, ports) {
-    return this.#framed('loop-frame', '', () => {
-      const first = this.#nodes.length;
+    const { condition } = Flowchart.#condition(text, 'while');
+    return this.#framed('loop-frame', 'do', null, (frame) => {
+      this.#link(ports, frame);
       const inner = { breaks: [], continues: [] };
-      const body = this.#seq(step.body, ports, inner);
-      const id = this.#node('if', this.#mark(Flowchart.#condition(text, 'while').condition) || 'while …', step);
+      const body = this.#seq(step.body, [Flowchart.#TOP], inner);
+      const again = condition ? `repeat while ${condition.slice(0, -1)}` : 'repeat while …';
+      const id = this.#node('next', this.#mark(again), step);
       this.#link([...body, ...inner.continues], id);
-      const head = this.#nodes[first]?.id ?? id;
-      this.#link([{ from: id, label: 'yes' }], head, true);
-      return [{ from: id, label: 'no', main: true }, ...inner.breaks];
+      const endless = /^(true|1)$/.test(condition.slice(0, -1).trim());
+      return [...(endless ? [] : [{ from: frame, label: 'done', main: true }]), ...inner.breaks];
     });
   }
 
   /**
-   * Lead the ways round a loop back to its head, meeting first when there
-   * are several, so one way goes back.
+   * Whether a loop's head says it never ends by itself, as "while (true)"
+   * and "for (;;)" do.
    *
-   * @param {Array<{from: string, label: string}>} round The ways round.
-   * @param {string} head The loop's head.
+   * @param {string} head The head, tidied.
+   * @return {boolean} True when only a break, return or throw ends it.
    */
-  #back(round, head) {
-    if (round.length > 1) {
-      const join = this.#node('join', '', null);
-      this.#link(round, join);
-      round = [{ from: join, label: '' }];
-    }
-    this.#link(round, head, true);
+  static #endless(head) {
+    return /^while\s*\(\s*(true|1)\s*\)$/.test(head) || /^for\s*\([^;()]*;\s*;/.test(head);
   }
 
   /**
@@ -371,7 +375,7 @@ export class Flowchart {
     let frame;
     let out;
     try {
-      [frame, out] = this.#framed('try-frame', 'try', (id) => [id, this.#seq(step.body, ports, jumps)]);
+      [frame, out] = this.#framed('try-frame', 'try', null, (id) => [id, this.#seq(step.body, ports, jumps)]);
     } finally {
       this.#tries.pop();
     }

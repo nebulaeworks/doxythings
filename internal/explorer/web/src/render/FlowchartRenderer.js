@@ -2,10 +2,11 @@ import { EdgeRoute } from './EdgeRoute.js';
 
 /**
  * Draws a function's flowchart with Cytoscape, laid out from top to bottom
- * by ELK: decisions as diamonds, loop heads as hexagons and everything else
- * as boxes. The start is filled in the accent colour; the ways out of the
+ * by ELK: decisions as diamonds and everything else as boxes. The start is filled in the accent colour; the ways out of the
  * function, returns and throws nothing catches, are pills with a double
- * border. Loops and try blocks sit in frames. The ways between boxes are
+ * border. Loops and try blocks sit in frames titled in their top corner, a
+ * loop's with its head; a loop's "next iteration" is a dashed pill at its
+ * foot. The ways between boxes are
  * routed around them, the main line kept straight, and labelled at the
  * decision they leave.
  */
@@ -78,7 +79,6 @@ export class FlowchartRenderer {
    * @return {{width: number, height: number}} Its size.
    */
   #size(node) {
-    if (node.kind === 'join') return { width: 8, height: 8 };
     const lines = node.label.split('\n');
     const w = Math.max(24, ...lines.map((l) => this.#measure(l, FlowchartRenderer.FONT)));
     const h = lines.length * FlowchartRenderer.LINE;
@@ -90,8 +90,8 @@ export class FlowchartRenderer {
         const height = Math.max(h + 36, 2 * h);
         return { width: Math.ceil((w * height) / (height - h)) + 16, height };
       }
-      case 'loop':
-        return { width: Math.ceil(w) + 64, height: h + 18 };
+      case 'next':
+        return { width: Math.ceil(w) + 22 + h, height: h + 12 };
       case 'start':
         return { width: Math.ceil(w) + 22 + h, height: h + 14 };
       default:
@@ -131,7 +131,10 @@ export class FlowchartRenderer {
         },
       },
       { selector: 'node[kind = "if"], node[kind = "switch"]', style: { shape: 'diamond', 'border-color': c('--accent'), 'text-justification': 'center' } },
-      { selector: 'node[kind = "loop"]', style: { shape: 'hexagon', 'border-color': c('--accent') } },
+      {
+        selector: 'node[kind = "next"]',
+        style: { 'corner-radius': 'data(radius)', 'border-color': c('--accent'), 'border-style': 'dashed', color: c('--accent') },
+      },
       { selector: 'node[?quiet]', style: { color: c('--muted'), 'border-style': 'dotted' } },
       { selector: 'node[kind = "throw"], node[kind = "jump"]', style: { 'border-color': c('--warn'), 'border-width': 1.5, color: c('--warn') } },
       { selector: 'node[kind = "catch"]', style: { 'border-color': c('--warn'), 'border-style': 'dashed' } },
@@ -150,7 +153,6 @@ export class FlowchartRenderer {
           'font-weight': 'bold',
         },
       },
-      { selector: 'node[kind = "join"]', style: { shape: 'ellipse', 'background-color': c('--muted'), 'border-width': 0, label: '' } },
       {
         selector: 'node[kind = "loop-frame"], node[kind = "try-frame"]',
         style: {
@@ -159,16 +161,17 @@ export class FlowchartRenderer {
           'border-color': c('--border'),
           'z-index': 0,
           'z-index-compare': 'manual',
-          events: 'no',
           'text-valign': 'top',
           'text-halign': 'left',
           'text-margin-x': 'data(tx)',
-          'text-margin-y': 18,
+          'text-margin-y': 'data(ty)',
           'font-weight': 'bold',
-          color: c('--warn'),
+          'text-background-padding': 3,
+          'text-background-shape': 'round-rectangle',
         },
       },
-      { selector: 'node[kind = "try-frame"]', style: { 'border-color': c('--warn'), 'border-style': 'dashed' } },
+      { selector: 'node[kind = "loop-frame"]', style: { 'border-color': c('--accent'), color: c('--accent') } },
+      { selector: 'node[kind = "try-frame"]', style: { 'border-color': c('--warn'), 'border-style': 'dashed', color: c('--warn') } },
       { selector: 'node:selected', style: { 'border-color': c('--accent'), 'border-width': 3 } },
       {
         selector: 'edge',
@@ -194,6 +197,10 @@ export class FlowchartRenderer {
       { selector: 'node[cov = "run"]', style: { 'background-color': c('--cov-run') } },
       { selector: 'node[cov = "partial"]', style: { 'background-color': c('--cov-partial') } },
       { selector: 'node[cov = "never"]', style: { 'background-color': c('--cov-never') } },
+      // A loop's coverage is its head's, shown behind the frame's title.
+      { selector: 'node[head = "run"]', style: { 'text-background-color': c('--cov-run'), 'text-background-opacity': 1 } },
+      { selector: 'node[head = "partial"]', style: { 'text-background-color': c('--cov-partial'), 'text-background-opacity': 1 } },
+      { selector: 'node[head = "never"]', style: { 'text-background-color': c('--cov-never'), 'text-background-opacity': 1 } },
       {
         selector: 'edge[?untaken]',
         style: { 'line-color': c('--heat-warn'), 'target-arrow-color': c('--heat-warn'), 'line-style': 'dashed', color: c('--heat-warn') },
@@ -227,9 +234,7 @@ export class FlowchartRenderer {
     const elkNodes = new Map();
     const top = [];
     for (const n of chart.nodes) {
-      const node = framed(n)
-        ? { id: n.id, children: [], layoutOptions: { 'elk.padding': n.label ? '[top=34,left=14,bottom=14,right=14]' : '[top=14,left=14,bottom=14,right=14]' } }
-        : { id: n.id, ...sizes.get(n.id) };
+      const node = framed(n) ? { id: n.id, children: [], layoutOptions: this.#frameOptions(n) } : { id: n.id, ...sizes.get(n.id) };
       elkNodes.set(n.id, node);
       (n.parent ? elkNodes.get(n.parent).children : top).push(node);
     }
@@ -241,8 +246,8 @@ export class FlowchartRenderer {
         'elk.hierarchyHandling': 'INCLUDE_CHILDREN',
         'elk.edgeRouting': 'ORTHOGONAL',
         'elk.layered.considerModelOrder.strategy': 'NODES_AND_EDGES',
-        // Ways back to a loop's head come reversed; any cycle left, as
-        // through a goto, is broken by the order the code runs in.
+        // Loops have no ways back up; a cycle through a goto is broken by
+        // the order the code runs in.
         'elk.layered.cycleBreaking.strategy': 'MODEL_ORDER',
         'elk.layered.nodePlacement.strategy': 'BRANDES_KOEPF',
         'elk.layered.nodePlacement.bk.fixedAlignment': 'BALANCED',
@@ -254,12 +259,10 @@ export class FlowchartRenderer {
         'elk.edgeLabels.placement': 'TAIL',
       },
       children: top,
-      // A way back up to a loop's head is given the other way round, so
-      // the layout has no cycles to break and keeps every head on top.
       edges: chart.edges.map((e) => ({
         id: e.id,
-        sources: [e.back ? e.to : e.from],
-        targets: [e.back ? e.from : e.to],
+        sources: [e.from],
+        targets: [e.to],
         labels: e.label ? [label(e.label)] : [],
         // The main line is kept straight; the ways to the side bend.
         layoutOptions: e.main ? { 'elk.layered.priority.straightness': '20', 'elk.layered.priority.direction': '10' } : {},
@@ -296,9 +299,11 @@ export class FlowchartRenderer {
               label: n.label,
               exits: n.exits ?? false,
               quiet: n.quiet ?? false,
-              cov: n.kind === 'start' ? '' : (coverage?.steps.get(n.id) ?? ''),
+              cov: n.kind === 'start' || framed(n) ? '' : (coverage?.steps.get(n.id) ?? ''),
+              head: framed(n) ? (coverage?.steps.get(n.id) ?? '') : '',
               radius: size.height / 2,
-              tx: n.label ? this.#measure(n.label, FlowchartRenderer.FONT) + 12 : 0,
+              tx: this.#titleWidth(n.label) + 14,
+              ty: n.label.split('\n').length * FlowchartRenderer.LINE + 10,
               ...size,
             },
             position: centres.get(n.id) ?? { x: 0, y: 0 },
@@ -318,10 +323,38 @@ export class FlowchartRenderer {
           },
         })),
       );
-      const back = new Set(chart.edges.filter((e) => e.back).map((e) => e.id));
-      for (const e of result.edges ?? []) this.#route(cy, e, centres, boxes, back.has(e.id));
+      for (const e of result.edges ?? []) this.#route(cy, e, centres, boxes);
     });
     this.#start();
+  }
+
+  /**
+   * The width of a frame's title.
+   *
+   * @param {string} title The title, perhaps over several lines.
+   * @return {number} The width of its longest line, in bold.
+   */
+  #titleWidth(title) {
+    return title === '' ? 0 : Math.max(...title.split('\n').map((l) => this.#measure(l, `bold ${FlowchartRenderer.FONT}`)));
+  }
+
+  /**
+   * The layout options of a frame: room at the top for its title, and at
+   * least the title's width.
+   *
+   * @param {{label: string}} frame The frame.
+   * @return {object} The ELK options.
+   */
+  #frameOptions(frame) {
+    const lines = frame.label === '' ? 0 : frame.label.split('\n').length;
+    const top = lines === 0 ? 14 : lines * FlowchartRenderer.LINE + 22;
+    return {
+      'elk.padding': `[top=${top},left=14,bottom=14,right=14]`,
+      'elk.nodeSize.constraints': 'MINIMUM_SIZE',
+      // ELK reads a frame's minimum size across the layout's direction:
+      // laid out downwards, it is given height first.
+      'elk.nodeSize.minimum': `(${top + 14},${Math.ceil(this.#titleWidth(frame.label)) + 34})`,
+    };
   }
 
   /**
@@ -332,10 +365,8 @@ export class FlowchartRenderer {
    * @param {Map<string, {x: number, y: number}>} centres The boxes' centres.
    * @param {Map<string, {x: number, y: number}>} boxes The boxes' corners,
    * which a way inside a frame is placed from.
-   * @param {boolean} reversed Whether the layout was given the way the
-   * other way round.
    */
-  #route(cy, routed, centres, boxes, reversed) {
+  #route(cy, routed, centres, boxes) {
     const s = routed.sections?.[0];
     const edge = cy.getElementById(routed.id);
     if (!s || edge.empty()) return;
@@ -344,7 +375,6 @@ export class FlowchartRenderer {
     const a = centres.get(edge.source().id());
     const b = centres.get(edge.target().id());
     const points = [s.startPoint, ...(s.bendPoints ?? []), s.endPoint].map(shift);
-    if (reversed) points.reverse();
     const bends = points.length > 2 ? points.slice(1, -1) : [{ x: (points[0].x + points[1].x) / 2, y: (points[0].y + points[1].y) / 2 }];
     const seg = EdgeRoute.segments(a, b, bends);
     if (seg === null) return;

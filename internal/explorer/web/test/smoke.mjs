@@ -746,9 +746,9 @@ try {
   await evaluate("document.querySelector('#code .icon-choice[data-choice=flowchart]').click()"); await sleep(1500);
   assert.equal(await evaluate("localStorage.getItem('doxythings.code-mode')"), 'flowchart', 'the choice is remembered');
   const kinds = await evaluate(`${codeCy}.nodes().map((n) => n.data('kind'))`);
-  assert.deepEqual(kinds, ['start', 'do', 'loop-frame', 'loop', 'do', 'return'], `the flowchart's steps: ${kinds}`);
-  assert.ok(await evaluate(`${codeCy}.edges().some((e) => e.data('label') === 'each')`), 'the loop says which way runs for each element');
-  assert.deepEqual(await evaluate(`${codeCy}.nodes().map((n) => n.data('cov'))`), ['', 'run', '', 'run', 'run', 'run'], 'every step of total ran in the tests; the start and the frame are not steps');
+  assert.deepEqual(kinds, ['start', 'do', 'loop-frame', 'do', 'next', 'return'], `the flowchart's steps: ${kinds}`);
+  assert.ok(await evaluate(`${codeCy}.edges().some((e) => e.data('label') === 'done' && e.source().data('kind') === 'loop-frame')`), 'the loop is left from its frame when it is done');
+  assert.deepEqual(await evaluate(`${codeCy}.nodes().map((n) => n.data('cov'))`), ['', 'run', '', 'run', '', 'run'], 'every step of total ran in the tests; the start, the loop and next iteration are not tinted');
   await evaluate("document.querySelector('#code button.tool.untested').click()"); await sleep(1200);
   assert.ok(await evaluate(`${codeCy}.nodes().every((n) => n.data('cov') === '')`), 'and the button takes the tints away');
   await evaluate("document.querySelector('#code button.tool.untested').click()"); await sleep(1200);
@@ -780,7 +780,9 @@ try {
   const zoomed = await evaluate(wheelOver);
   assert.ok(zoomed.zoom !== panned.zoom, 'with the mouse switch, it zooms');
   if (device) await evaluate(`document.querySelector('.device-switch [data-choice=${device}]').click()`);
-  const loop = await evaluate(`(() => { const n = ${codeCy}.nodes().filter((x) => x.data('kind') === 'loop').first(); const r = document.querySelector('#code .surface').getBoundingClientRect(); const p = n.renderedPosition(); return { x: r.left + p.x, y: r.top + p.y }; })()`);
+  assert.equal(await evaluate(`${codeCy}.nodes().filter((x) => x.data('kind') === 'loop-frame').first().data('head')`), 'run', 'the loop’s head is tinted behind its title');
+  // Double-click the loop's frame by its title, in its top corner.
+  const loop = await evaluate(`(() => { const n = ${codeCy}.nodes().filter((x) => x.data('kind') === 'loop-frame').first(); const r = document.querySelector('#code .surface').getBoundingClientRect(); const b = n.renderedBoundingBox({ includeLabels: false }); return { x: r.left + b.x1 + 10, y: r.top + b.y1 + 6 }; })()`);
   await click(loop.x, loop.y); await mouse('mousePressed', loop.x, loop.y, { button: 'left', clickCount: 2 }); await mouse('mouseReleased', loop.x, loop.y, { button: 'left', clickCount: 2 });
   await sleep(500);
   assert.equal(await evaluate("document.querySelector('#code').dataset.mode"), 'code', 'double-clicking a step shows its code');
