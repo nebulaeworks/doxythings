@@ -1,4 +1,5 @@
 import { EdgeRoute } from './EdgeRoute.js';
+import { Icons } from '../ui/Icons.js';
 
 /**
  * Draws a function's flowchart with Cytoscape, laid out from top to bottom
@@ -17,6 +18,21 @@ export class FlowchartRenderer {
 
   /** The kinds of box that are frames around others. @type {string[]} */
   static FRAMES = Object.freeze(['loop-frame', 'try-frame', 'catch-frame']);
+
+  /** The size of the icon at the right of a frame's title that collapses or opens it. @type {number} */
+  static ICON = 14;
+
+  /** How far a frame's title starts from its left edge. @type {number} */
+  static TITLE_INDENT = 14;
+
+  /** The room at the right of a frame's title for its icon. @type {number} */
+  static ICON_ROOM = 34;
+
+  /** How long after a toggle another click on it is ignored, so a double-click does not undo it. @type {number} */
+  static TOGGLE_PAUSE = 400;
+
+  /** When a frame was last toggled. @type {number} */
+  #toggled = 0;
 
   /** The space above and below a frame's title, each. @type {number} */
   static TITLE_GAP = 8;
@@ -45,7 +61,7 @@ export class FlowchartRenderer {
   /** Reads a theme colour, given a CSS variable. @type {function(string): string} */
   #css;
 
-  /** Called with a box's id when it is clicked, and when it is double-clicked. @type {{select: function(?string): void, activate: function(string): void}} */
+  /** Called with a box's id when it is clicked, double-clicked, or its frame's mark clicked. @type {{select: function(?string): void, activate: function(string): void, toggle: ?function(string): void}} */
   #handlers;
 
   /** The Cytoscape instance, made with the first chart. @type {?object} */
@@ -63,9 +79,10 @@ export class FlowchartRenderer {
    * @param {function(string, string): number} measure Measures text in a font.
    * @param {function(string): string} css Reads a theme colour, given a CSS
    * variable such as "--ink".
-   * @param {{select: function(?string): void, activate: function(string): void}} handlers
-   * What to do when a box is clicked (or the background, with null), and
-   * when a box or a way is double-clicked.
+   * @param {{select: function(?string): void, activate: function(string): void, toggle: ?function(string): void}} handlers
+   * What to do when a box is clicked (or the background, with null), when
+   * a box or a way is double-clicked, and when the mark at the start of a
+   * frame's title is clicked, to collapse or open it.
    * @param {?WheelGestures} [gestures] Decides whether scrolling zooms or
    * pans, as on the main picture; null leaves the wheel to Cytoscape.
    */
@@ -86,6 +103,12 @@ export class FlowchartRenderer {
    * @return {{width: number, height: number}} Its size.
    */
   #size(node) {
+    if (node.kind === 'folded') {
+      return {
+        width: Math.ceil(this.#titleWidth(node.label)) + FlowchartRenderer.TITLE_INDENT + FlowchartRenderer.ICON_ROOM,
+        height: FlowchartRenderer.#titleHeight(node.label),
+      };
+    }
     const lines = node.label.split('\n');
     const w = Math.max(24, ...lines.map((l) => this.#measure(l, FlowchartRenderer.FONT)));
     const h = lines.length * FlowchartRenderer.LINE;
@@ -160,7 +183,7 @@ export class FlowchartRenderer {
         },
       },
       {
-        selector: 'node[kind = "loop-frame"], node[kind = "try-frame"], node[kind = "catch-frame"]',
+        selector: 'node[kind = "loop-frame"], node[kind = "try-frame"], node[kind = "catch-frame"], node[kind = "folded"]',
         style: {
           'background-color': c('--hover'),
           'background-opacity': 0.45,
@@ -179,6 +202,14 @@ export class FlowchartRenderer {
       { selector: 'node[kind = "loop-frame"]', style: { 'border-color': c('--accent'), color: c('--accent') } },
       { selector: 'node[kind = "try-frame"]', style: { 'border-color': c('--warn'), 'border-style': 'dashed', color: c('--warn') } },
       { selector: 'node[kind = "catch-frame"]', style: { 'border-color': c('--warn'), color: c('--warn') } },
+      // A collapsed frame is a box drawn like its frame, its title at the top.
+      { selector: 'node[kind = "folded"]', style: { 'background-opacity': 1, 'background-color': c('--panel'), 'border-width': 1.5, 'z-index': 2 } },
+      { selector: 'node[kind = "folded"][frame = "loop-frame"]', style: { 'border-color': c('--accent'), color: c('--accent') } },
+      { selector: 'node[kind = "folded"][frame != "loop-frame"]', style: { 'border-color': c('--warn'), color: c('--warn') } },
+      { selector: 'node[kind = "folded"][frame = "try-frame"]', style: { 'border-style': 'dashed' } },
+      // The icon at the right of a frame's title: arrows in to collapse an
+      // open frame, arrows out to open a collapsed one.
+      ...this.#icons(),
       {
         // The line under a frame's title, across the frame.
         selector: 'node[kind = "rule"]',
@@ -222,6 +253,32 @@ export class FlowchartRenderer {
   }
 
   /**
+   * The styles that put the collapse or open icon at the right of each
+   * frame's title, in the frame's colour.
+   *
+   * @return {object[]} The styles.
+   */
+  #icons() {
+    const at = (FlowchartRenderer.LINE + 2 * FlowchartRenderer.TITLE_GAP - FlowchartRenderer.ICON) / 2;
+    const icon = (name, colour) => ({
+      'background-image': Icons.dataUri(name, this.#css(colour)),
+      'background-width': FlowchartRenderer.ICON,
+      'background-height': FlowchartRenderer.ICON,
+      'background-position-x': 'data(iconX)',
+      'background-position-y': at,
+      'background-fit': 'none',
+      'background-clip': 'none',
+      'background-image-containment': 'over',
+    });
+    return [
+      { selector: 'node[kind = "loop-frame"]', style: icon('fold', '--accent') },
+      { selector: 'node[kind = "try-frame"], node[kind = "catch-frame"]', style: icon('fold', '--warn') },
+      { selector: 'node[kind = "folded"][frame = "loop-frame"]', style: icon('unfold', '--accent') },
+      { selector: 'node[kind = "folded"][frame != "loop-frame"]', style: icon('unfold', '--warn') },
+    ];
+  }
+
+  /**
    * Draw a flowchart, replacing the one before.
    *
    * @param {{nodes: Array<{id: string, kind: string, label: string, parent: ?string, exits: boolean, quiet: boolean}>, edges: Array<{id: string, from: string, to: string, label: string, main: boolean}>}} chart
@@ -230,9 +287,12 @@ export class FlowchartRenderer {
    * What the tests ran, from FlowCoverage, to tint the steps, note the
    * decisions that saw only some outcomes and dash the ways never taken;
    * null draws none of it.
+   * @param {?{id: string, x: number, y: number}} [anchor] A box to keep
+   * where it is on the screen, its top right corner at x and y, as after
+   * collapsing or opening it; null shows the chart afresh.
    * @return {Promise<void>} Settles once it is drawn, or dropped for a later one.
    */
-  async show(chart, coverage = null) {
+  async show(chart, coverage = null, anchor = null) {
     const request = ++this.#request;
     chart = {
       nodes: chart.nodes.map((n) => {
@@ -311,11 +371,13 @@ export class FlowchartRenderer {
               kind: n.kind,
               label: n.label,
               exits: n.exits ?? false,
+              frame: n.frame ?? '',
               quiet: n.quiet ?? false,
               cov: n.kind === 'start' || framed(n) ? '' : (coverage?.steps.get(n.id) ?? ''),
               head: framed(n) ? (coverage?.steps.get(n.id) ?? '') : '',
               radius: size.height / 2,
-              tx: this.#titleWidth(n.label) + 14,
+              tx: this.#titleWidth(n.label) + FlowchartRenderer.TITLE_INDENT,
+              iconX: size.width - FlowchartRenderer.ICON - (FlowchartRenderer.LINE + 2 * FlowchartRenderer.TITLE_GAP - FlowchartRenderer.ICON) / 2 - 2,
               ty: n.label.split('\n').length * FlowchartRenderer.LINE + FlowchartRenderer.TITLE_GAP,
               ...size,
             },
@@ -352,7 +414,46 @@ export class FlowchartRenderer {
       );
       for (const e of result.edges ?? []) this.#route(cy, e, centres, boxes);
     });
-    this.#start();
+    const kept = anchor === null ? null : cy.getElementById(anchor.id);
+    if (kept === null || kept.empty()) {
+      this.#start();
+      return;
+    }
+    // Keep the icon that was clicked where it was.
+    const bb = kept.boundingBox({ includeLabels: false });
+    const zoom = cy.zoom();
+    cy.pan({ x: anchor.x - bb.x2 * zoom, y: anchor.y - bb.y1 * zoom });
+  }
+
+  /**
+   * Where a box is on the screen, to keep it there when the chart is
+   * drawn again.
+   *
+   * @param {string} id The box.
+   * @return {?{id: string, x: number, y: number}} Its top right corner,
+   * where a frame's icon is, or null when it is not drawn.
+   */
+  anchorOf(id) {
+    const node = this.#cy?.getElementById(id);
+    if (!node || node.empty()) return null;
+    const bb = node.renderedBoundingBox({ includeLabels: false });
+    return { id, x: bb.x2, y: bb.y1 };
+  }
+
+  /**
+   * Whether a click on a box landed on the icon at the right of a frame's
+   * title.
+   *
+   * @param {object} node The box.
+   * @param {{x: number, y: number}} at Where the click was, in the
+   * chart's coordinates.
+   * @return {boolean} True on a frame's icon.
+   */
+  #onMark(node, at) {
+    const kind = node.data('kind');
+    if (!FlowchartRenderer.FRAMES.includes(kind) && kind !== 'folded') return false;
+    const bb = node.boundingBox({ includeLabels: false });
+    return at.x >= bb.x2 - FlowchartRenderer.ICON_ROOM + 4 && at.x <= bb.x2 && at.y >= bb.y1 && at.y <= bb.y1 + FlowchartRenderer.LINE + 2 * FlowchartRenderer.TITLE_GAP;
   }
 
   /**
@@ -390,7 +491,7 @@ export class FlowchartRenderer {
       'elk.nodeSize.constraints': 'MINIMUM_SIZE',
       // ELK reads a frame's minimum size across the layout's direction:
       // laid out downwards, it is given height first.
-      'elk.nodeSize.minimum': `(${top + 14},${Math.ceil(this.#titleWidth(frame.label)) + 34})`,
+      'elk.nodeSize.minimum': `(${top + 14},${Math.ceil(this.#titleWidth(frame.label)) + FlowchartRenderer.TITLE_INDENT + FlowchartRenderer.ICON_ROOM})`,
     };
   }
 
@@ -453,11 +554,23 @@ export class FlowchartRenderer {
       minZoom: 0.15,
       maxZoom: 3,
     });
-    cy.on('tap', 'node', (e) => this.#handlers.select(e.target.id()));
+    cy.on('tap', 'node', (e) => {
+      if (this.#handlers.toggle && this.#onMark(e.target, e.position)) {
+        const now = Date.now();
+        if (now - this.#toggled < FlowchartRenderer.TOGGLE_PAUSE) return;
+        this.#toggled = now;
+        this.#handlers.toggle(e.target.id());
+        return;
+      }
+      this.#handlers.select(e.target.id());
+    });
     cy.on('tap', (e) => {
       if (e.target === cy) this.#handlers.select(null);
     });
-    cy.on('dbltap', 'node, edge', (e) => this.#handlers.activate(e.target.id()));
+    cy.on('dbltap', 'node, edge', (e) => {
+      if (e.target.isNode() && this.#handlers.toggle && this.#onMark(e.target, e.position)) return;
+      this.#handlers.activate(e.target.id());
+    });
     return cy;
   }
 

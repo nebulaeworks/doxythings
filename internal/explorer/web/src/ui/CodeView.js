@@ -5,6 +5,7 @@ import { CodeHighlighter } from '../notation/CodeHighlighter.js';
 import { Flowchart } from '../derive/Flowchart.js';
 import { Measures } from '../derive/Measures.js';
 import { FlowCoverage } from '../derive/FlowCoverage.js';
+import { FlowFolding } from '../derive/FlowFolding.js';
 
 /**
  * Shows one function's code, or its control flow as a flowchart, switching
@@ -40,6 +41,12 @@ export class CodeView extends Component {
 
   /** Draws the flowchart; made the first time it is shown, so it has a size. @type {?FlowchartRenderer} */
   #renderer = null;
+
+  /** The frames collapsed in each function's flowchart, by the function's id, for this visit. @type {Map<string, Set<string>>} */
+  #folds = new Map();
+
+  /** The flowchart as drawn, with its collapsed frames as boxes. @type {?{nodes: object[], edges: object[]}} */
+  #shown = null;
 
   /** The functions shown before this one, reached through their calls, the last most recent. @type {Entity[]} */
   #history = [];
@@ -182,6 +189,8 @@ export class CodeView extends Component {
     this.#coverageButton = this.#tool('untested', 'Show what the tests ran', () => this.showCoverage(!this.#coverage));
     this.#coverageButton.setAttribute('aria-pressed', String(this.#coverage));
     this.#chartTools = [
+      this.#tool('fold', 'Collapse every loop, try block and handler', () => this.foldAll(true)),
+      this.#tool('unfold', 'Open every loop, try block and handler', () => this.foldAll(false)),
       this.#tool('fit', 'Fit to window', () => this.#renderer?.fit()),
       this.#tool('export', 'Save a picture of the flowchart', () => this.#export()),
     ];
@@ -256,6 +265,7 @@ export class CodeView extends Component {
     this.root.querySelector('button.close').focus();
     this.#source = null;
     this.#chart = null;
+    this.#shown = null;
     Dom.clear(this.#code);
     const source = await this.#sources.file(def.file);
     if (request !== this.#request) return;
@@ -298,11 +308,70 @@ export class CodeView extends Component {
         this.#showCalls(id);
       },
       activate: (id) => {
-        const part = this.#chart?.nodes.find((n) => n.id === id) ?? this.#chart?.edges.find((e) => e.id === id);
+        const part = this.#shown?.nodes.find((n) => n.id === id) ?? this.#shown?.edges.find((e) => e.id === id);
         if (part?.lines) this.show('code', part.lines);
       },
+      toggle: (id) => this.toggleFrame(id),
     });
-    if (this.#chart !== null) await this.#renderer.show(this.#chart, this.#flowCoverage());
+    await this.#draw();
+  }
+
+  /**
+   * Draw the flowchart with its collapsed frames as boxes.
+   *
+   * @param {?{id: string, x: number, y: number}} [anchor] A box to keep
+   * where it is on the screen, or null to show the chart afresh.
+   * @return {Promise<void>} Settles once it is drawn.
+   */
+  async #draw(anchor = null) {
+    if (this.#chart === null || this.#renderer === null || this.#entity === null) return;
+    const folded = FlowFolding.fold(this.#chart, this.#foldsOf(this.#entity), this.#flowCoverage());
+    this.#shown = folded.chart;
+    await this.#renderer.show(folded.chart, folded.coverage, anchor);
+  }
+
+  /**
+   * The frames collapsed in a function's flowchart: at first its exception
+   * handlers, so the normal way through reads first.
+   *
+   * @param {Entity} entity The function, whose flowchart is the one shown.
+   * @return {Set<string>} The frames, which may be changed.
+   */
+  #foldsOf(entity) {
+    if (!this.#folds.has(entity.id)) {
+      const handlers = (this.#chart?.nodes ?? []).filter((n) => n.kind === 'catch-frame').map((n) => n.id);
+      this.#folds.set(entity.id, new Set(handlers));
+    }
+    return this.#folds.get(entity.id);
+  }
+
+  /**
+   * Collapse a frame of the flowchart, or open it, keeping it where it is
+   * on the screen.
+   *
+   * @param {string} id The frame.
+   * @return {Promise<void>} Settles once the flowchart is drawn again.
+   */
+  async toggleFrame(id) {
+    if (this.#entity === null || this.#chart === null) return;
+    const folds = this.#foldsOf(this.#entity);
+    if (folds.has(id)) folds.delete(id);
+    else folds.add(id);
+    await this.#draw(this.#renderer?.anchorOf(id) ?? null);
+  }
+
+  /**
+   * Collapse every frame of the flowchart, or open every one.
+   *
+   * @param {boolean} shut Whether to collapse them.
+   * @return {Promise<void>} Settles once the flowchart is drawn again.
+   */
+  async foldAll(shut) {
+    if (this.#entity === null || this.#chart === null) return;
+    const folds = this.#foldsOf(this.#entity);
+    folds.clear();
+    if (shut) for (const id of FlowFolding.frames(this.#chart)) folds.add(id);
+    await this.#draw();
   }
 
   /**
@@ -343,7 +412,7 @@ export class CodeView extends Component {
    * @param {?string} id The chosen step, or null.
    */
   #showCalls(id) {
-    const node = id === null ? null : this.#chart?.nodes.find((n) => n.id === id);
+    const node = id === null ? null : this.#shown?.nodes.find((n) => n.id === id);
     const calls = node ? this.callsIn(node.label) : [];
     Dom.clear(this.#hint);
     if (calls.length === 0) {
@@ -402,7 +471,7 @@ export class CodeView extends Component {
     this.#code.classList.toggle('no-coverage', !on);
     this.#hint.textContent = this.#hintText();
     if (this.#entity !== null && this.#mode === 'flowchart' && this.#renderer !== null && this.#chart !== null)
-      await this.#renderer.show(this.#chart, this.#flowCoverage());
+      await this.#draw();
   }
 
   /**
@@ -430,8 +499,8 @@ export class CodeView extends Component {
     }
     if (this.#mode === 'flowchart')
       return this.coverageShown
-        ? 'Green steps ran in the tests, amber in part, red never; red dashed ways were never taken. Click a step to see what it calls; double-click it to see its code.'
-        : 'Click a step to see what it calls; double-click it to see its code. Macros are shown as written, one step each.';
+        ? 'Green steps ran in the tests, amber in part, red never; red dashed ways were never taken. Click a step to see what it calls; double-click it to see its code; click the arrows at the right of a frame’s title to collapse or open it.'
+        : 'Click a step to see what it calls; double-click it to see its code; click the arrows at the right of a frame’s title to collapse or open it. Macros are shown as written, one step each.';
     return this.coverageShown ? 'Green lines ran in the tests; red ones never did. The number is how many times.' : '';
   }
 

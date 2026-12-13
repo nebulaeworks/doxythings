@@ -37,6 +37,8 @@ export class Icons {
     risk: ['M8 1.8l6.5 11.7h-13z', 'M8 6v3.6', 'M8 11.4v.4'],
     code: ['M5.5 4L1.5 8l4 4', 'M10.5 4l4 4-4 4', 'M9.2 2.5l-2.4 11'],
     flowchart: ['M5.5 1.5h5v3h-5z', 'M8 4.5v2.5', 'M8 7l3.5 2.5L8 12 4.5 9.5z', 'M8 12v2.5'],
+    fold: ['M2 2l4 4', 'M6 2.8V6H2.8', 'M14 2l-4 4', 'M10 2.8V6h3.2', 'M2 14l4-4', 'M2.8 10H6v3.2', 'M14 14l-4-4', 'M13.2 10H10v3.2'],
+    unfold: ['M6 6L2 2', 'M2 5.2V2h3.2', 'M10 6l4-4', 'M10.8 2H14v3.2', 'M6 10l-4 4', 'M2 10.8V14h3.2', 'M10 10l4 4', 'M14 10.8V14h-3.2'],
     back: ['M13.5 8h-11', 'M6.5 4L2.5 8l4 4'],
     inside: ['M6.5 2.5a4 4 0 110 8 4 4 0 010-8z', 'M9.5 9.5l4 4'],
     inherited: ['M8 2.5l4 5H4z', 'M8 7.5v6', 'M4.5 13.5h7'],
@@ -54,6 +56,22 @@ export class Icons {
       'M8 10.5v3',
     ],
   });
+
+  /**
+   * An icon as an SVG image in a data URL, for drawings that cannot hold
+   * elements, such as a flowchart's boxes.
+   *
+   * @param {string} name The icon's name.
+   * @param {string} colour The colour to draw it in, as CSS.
+   * @return {string} The data URL.
+   */
+  static dataUri(name, colour) {
+    const paths = (Icons.PATHS[name] ?? []).map((d) => `<path d="${d}"/>`).join('');
+    const svg =
+      `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="${colour}" ` +
+      `stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">${paths}</svg>`;
+    return `data:image/svg+xml;utf8,${encodeURIComponent(svg)}`;
+  }
 
   /**
    * The names of the icons.

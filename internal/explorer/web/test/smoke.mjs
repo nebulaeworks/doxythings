@@ -772,6 +772,28 @@ try {
   assert.match(await evaluate("document.querySelector('#code .code-title').textContent"), /Canvas::total/, 'which returns to the function before');
   assert.equal(await evaluate("document.querySelector('#code button.tool.back').hidden"), true, 'and is then gone');
   ok('the flowchart marks its start and ways out, and a step’s calls lead to their code and back');
+
+  const frameKind = () => evaluate(`${codeCy}.nodes('[kind = "loop-frame"], [kind = "folded"]').map((n) => n.data('kind'))`);
+  const clickMark = async () => {
+    const at = await evaluate(`(() => { const n = ${codeCy}.nodes('[kind = "loop-frame"], [kind = "folded"]').first(); const r = document.querySelector('#code .surface').getBoundingClientRect(); const b = n.renderedBoundingBox({ includeLabels: false }); return { x: r.left + b.x2 - 16, y: r.top + b.y1 + 14, top: b.y1, right: b.x2 }; })()`);
+    await click(at.x, at.y); await sleep(1200);
+    return at;
+  };
+  assert.deepEqual(await frameKind(), ['loop-frame']);
+  assert.match(await evaluate(`${codeCy}.nodes('[kind = "loop-frame"]').first().style('background-image')`), /data:image\/svg/, 'an open frame has the collapse icon');
+  const markedAt = await clickMark();
+  assert.deepEqual(await frameKind(), ['folded'], 'clicking the arrows at the right of a loop’s title collapses it');
+  assert.match(await evaluate(`${codeCy}.nodes('[kind = "folded"]').first().data('label')`), /^for \(const auto& s : shapes_\)\n1 step$/, 'into a box saying what it holds');
+  const foldedAt = await evaluate(`(() => { const b = ${codeCy}.nodes('[kind = "folded"]').first().renderedBoundingBox({ includeLabels: false }); return { top: b.y1, right: b.x2 }; })()`);
+  assert.ok(Math.abs(foldedAt.top - markedAt.top) < 2 && Math.abs(foldedAt.right - markedAt.right) < 2, `with its icon where it was: ${JSON.stringify([markedAt, foldedAt])}`);
+  assert.ok(await evaluate(`${codeCy}.edges().some((e) => e.data('label') === 'done' && e.source().data('kind') === 'folded')`), 'and keeps its way out');
+  await sleep(500); await clickMark();
+  assert.deepEqual(await frameKind(), ['loop-frame'], 'clicking them again opens it');
+  await evaluate("document.querySelector('#code button.tool.fold').click()"); await sleep(1200);
+  assert.deepEqual(await frameKind(), ['folded'], 'the header collapses every frame');
+  await evaluate("document.querySelector('#code button.tool.unfold').click()"); await sleep(1200);
+  assert.deepEqual(await frameKind(), ['loop-frame'], 'and opens every one');
+  ok('frames collapse and open from their titles and the header, keeping their ways and their place');
   const wheelOver = `(() => { const s = document.querySelector('#code .surface'); const b = s.getBoundingClientRect(); s.querySelector('canvas').dispatchEvent(new WheelEvent('wheel', { deltaY: 40, deltaMode: 0, clientX: b.left + b.width / 2, clientY: b.top + b.height / 2, bubbles: true, cancelable: true })); const cy = ${codeCy}; return { zoom: cy.zoom(), y: cy.pan().y }; })()`;
   const device = await evaluate("document.querySelector('.device-switch [aria-checked=true]')?.dataset.choice");
   await evaluate("document.querySelector('.device-switch [data-choice=trackpad]').click()");
@@ -783,8 +805,8 @@ try {
   assert.ok(zoomed.zoom !== panned.zoom, 'with the mouse switch, it zooms');
   if (device) await evaluate(`document.querySelector('.device-switch [data-choice=${device}]').click()`);
   assert.equal(await evaluate(`${codeCy}.nodes().filter((x) => x.data('kind') === 'loop-frame').first().data('head')`), 'run', 'the loop’s head is tinted behind its title');
-  // Double-click the loop's frame by its title, in its top corner.
-  const loop = await evaluate(`(() => { const n = ${codeCy}.nodes().filter((x) => x.data('kind') === 'loop-frame').first(); const r = document.querySelector('#code .surface').getBoundingClientRect(); const b = n.renderedBoundingBox({ includeLabels: false }); return { x: r.left + b.x1 + 10, y: r.top + b.y1 + 6 }; })()`);
+  // Double-click the loop's frame on its title, away from the icon that collapses it.
+  const loop = await evaluate(`(() => { const n = ${codeCy}.nodes().filter((x) => x.data('kind') === 'loop-frame').first(); const r = document.querySelector('#code .surface').getBoundingClientRect(); const b = n.renderedBoundingBox({ includeLabels: false }); return { x: r.left + b.x1 + 40, y: r.top + b.y1 + 14 }; })()`);
   await click(loop.x, loop.y); await mouse('mousePressed', loop.x, loop.y, { button: 'left', clickCount: 2 }); await mouse('mouseReleased', loop.x, loop.y, { button: 'left', clickCount: 2 });
   await sleep(500);
   assert.equal(await evaluate("document.querySelector('#code').dataset.mode"), 'code', 'double-clicking a step shows its code');

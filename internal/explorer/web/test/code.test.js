@@ -6,6 +6,7 @@ import { SourceText } from '../src/model/SourceText.js';
 import { SourceStore } from '../src/model/SourceStore.js';
 import { Flowchart } from '../src/derive/Flowchart.js';
 import { FlowCoverage } from '../src/derive/FlowCoverage.js';
+import { FlowFolding } from '../src/derive/FlowFolding.js';
 import { CodeHighlighter } from '../src/notation/CodeHighlighter.js';
 import { byName } from './fixture.js';
 
@@ -347,4 +348,66 @@ test('a handler never run is red, and the way to it untaken, even when it is emp
   const cov = FlowCoverage.of(chart, new Map([[line('g(1);'), 2], [line('catch (int e)'), 1], [line('catch (...)'), 0]]), new Map());
   assert.deepEqual(ways.map((e) => cov.untaken.has(e.id)), [false, true]);
   assert.deepEqual(ways.map((e) => cov.steps.get(e.to)), ['run', 'never']);
+});
+
+test('a collapsed frame is a box that keeps every way in and out, and says what it hides', () => {
+  const chart = Flowchart.build(byName(graph, 'flow::every'), source);
+  const id = (label) => chart.nodes.find((n) => n.label === label).id;
+  const loop = id('for (int i = 0; i < x; ++i)');
+  const folded = FlowFolding.fold(chart, new Set([loop, id('try'), id('catch (int e)')])).chart;
+  const w = ways(folded);
+  const box = folded.nodes.find((n) => n.id === loop);
+  assert.equal(box.kind, 'folded');
+  assert.equal(box.frame, 'loop-frame');
+  assert.equal(box.label, 'for (int i = 0; i < x; ++i)\n2 steps', 'it counts the steps it hides, not next iteration');
+  assert.ok(!folded.nodes.some((n) => n.label === 'i == 3?'), 'which are gone');
+  for (const way of [
+    'x = 1 -> for (int i = 0; i < x; ++i) 2 steps',
+    'for (int i = 0; i < x; ++i) 2 steps -done-> int a[3] = {1, 2, 3}',
+    'for (int i = 0; i < x; ++i) 2 steps -yes-> int a[3] = {1, 2, 3}',
+    'x = 5 -> try 1 step',
+    'try 1 step -> catch (int e) 1 step · may throw',
+    'try 1 step -> auto twice = [&](int z) { if (z) return 1; return 2; }',
+  ])
+    assert.ok(w.includes(way), `missing ${way}\n${w.join('\n')}`);
+  assert.ok(!w.some((x) => x.startsWith('i == ')), 'ways inside it are gone');
+  assert.equal(FlowFolding.frames(chart).length, 7, 'every frame can collapse: four loops, a try block and two handlers');
+});
+
+test('a frame collapsed inside another goes with it, and a hidden return is noted', () => {
+  const code = 'void f() {\n    for (;;) {\n        try {\n            return;\n        } catch (...) {\n        }\n    }\n}';
+  const at = (text) => {
+    const from = code.indexOf(text);
+    return [from, from + text.length];
+  };
+  const f = {
+    name: 'f',
+    params: [],
+    def: { line: 1 },
+    flow: [{ k: 'for', s: at('for (;;) '), body: [{ k: 'try', body: [{ k: 'return', s: at('return;') }], cases: [{ k: 'catch', s: at('catch (...) '), body: [] }] }] }],
+  };
+  const chart = Flowchart.build(f, new SourceText(code));
+  const all = new Set(FlowFolding.frames(chart));
+  const folded = FlowFolding.fold(chart, all).chart;
+  assert.deepEqual(folded.nodes.map((n) => n.kind), ['start', 'folded'], 'only the outermost shows');
+  assert.equal(folded.nodes[1].label, 'for (;;)\n1 step · returns');
+  assert.deepEqual(folded.edges.map((e) => `${e.from}>${e.to}`), [`start>${folded.nodes[1].id}`]);
+});
+
+test('a collapsed frame is tinted by everything in it, and a way standing for several is untaken only when all were', () => {
+  const chart = Flowchart.build(byName(graph, 'flow::every'), source);
+  const node = (label) => chart.nodes.find((n) => n.label === label);
+  const loop = node('for (int i = 0; i < x; ++i)');
+  const runs = new Map([
+    [loop.lines[0], 3],
+    [node('i == 3?').lines[0], 3],
+    [node('i == 4?').lines[0], 0],
+    [node('int a[3] = {1, 2, 3}').lines[0], 1],
+  ]);
+  const full = FlowCoverage.of(chart, runs, new Map());
+  const { chart: folded, coverage } = FlowFolding.fold(chart, new Set([loop.id]), full);
+  assert.equal(coverage.steps.get(loop.id), 'partial');
+  const out = folded.edges.filter((e) => e.from === loop.id && e.to === node('int a[3] = {1, 2, 3}').id);
+  assert.deepEqual(out.map((e) => [e.label, coverage.untaken.has(e.id)]), [['done', false], ['yes', true]], 'the break was never taken');
+  assert.deepEqual(FlowFolding.fold(chart, new Set(), full).coverage.steps, full.steps, 'with nothing collapsed, nothing changes');
 });
