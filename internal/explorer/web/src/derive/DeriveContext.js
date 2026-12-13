@@ -1,3 +1,5 @@
+import { FocusReach } from './FocusReach.js';
+
 /**
  * The state a view is built from while a recipe's rules are applied: which
  * entities show their contents, which are excluded, and which neighbourhoods
@@ -43,6 +45,9 @@ export class DeriveContext {
   /** The kept entities and their ancestors, built on first use. @type {?Set<string>} */
   #keptWithAncestors = null;
 
+  /** How the focus reached each entity it keeps. @type {FocusReach} */
+  reach;
+
   /** Relation kinds a focus followed, which are drawn whatever the filter says; null for every kind. @type {?Set<string>} */
   #drawn = new Set();
 
@@ -54,6 +59,7 @@ export class DeriveContext {
    */
   constructor(graph, settings) {
     this.graph = graph;
+    this.reach = new FocusReach(graph);
     this.enabledRelations = [...settings.relations];
     this.#showGenerated = settings.showGenerated;
     this.#access = new Set(settings.access);

@@ -91,3 +91,65 @@ test('a focus that follows named kinds, or every kind, draws the lines it follow
   assert.equal(enabled.counts(uses), false, 'the view says the filters hide a uses-type relation');
   assert.equal(every.counts(uses), true, 'unless a focus followed it');
 });
+
+import { FocusCommand } from '../src/state/FocusCommand.js';
+import { FocusDefaults } from '../src/state/FocusDefaults.js';
+import { ExcludeRule } from '../src/recipe/ExcludeRule.js';
+
+const byQname = (q) => g.entities.find((e) => e.qname === q);
+
+test('a focus records which entities are in focus and how far away the rest are', () => {
+  const v = derive(new FocusRule(m('shapes::Canvas::total'), null, 'both', 2));
+  const total = byQname('shapes::Canvas::total');
+  assert.ok(v.reach.isFocal(total.id));
+  assert.equal(v.reach.depthOf(total.id), 2);
+  assert.equal(v.reach.of(byQname('shapes::Circle::area').id).hops, 1);
+  assert.equal(v.reach.of(byQname('shapes::Canvas::add').id).hops, 2);
+  assert.ok(!v.reach.isFocal(byQname('shapes::Circle::area').id), 'pulled in, not in focus');
+  assert.equal(v.reach.of(byQname('shapes::Canvas').id), null, 'a container reached only through its members has no distance');
+  assert.equal(v.reach.note(byQname('shapes::Circle::area').id), '1 hop from total: total calls it');
+  assert.equal(v.reach.note(byQname('shapes::render').id), '1 hop from total: it calls total');
+  assert.equal(v.reach.note(total.id), 'In focus, showing 2 hops around it');
+  assert.equal(derive().reach.of(total.id), null, 'no focus, no distances');
+});
+
+test('where two focuses reach an entity the nearer one counts', () => {
+  const v = derive(new FocusRule(m('shapes::Canvas::total'), null, 'both', 2), new FocusRule(m('shapes::Canvas::add'), null, 'both', 1));
+  const add = byQname('shapes::Canvas::add');
+  assert.ok(v.reach.isFocal(add.id));
+  assert.equal(v.reach.of(add.id).hops, 0);
+});
+
+test('focus commands change the focus rules in place and leave the rest', () => {
+  const store = new Store(g, new Recipe([focus, new ExcludeRule(m('shapes::Label')), new FocusRule(m('shapes::Circle'), null, 'out', 1)]));
+  const bus = new CommandBus(store);
+  bus.execute(FocusCommand.change((r, i) => i === 0, () => ({ hops: 3 })));
+  assert.deepEqual(store.recipe.rules.map((r) => r.op), ['focus', 'exclude', 'focus'], 'positions kept');
+  assert.equal(store.recipe.rules[0].hops, 3);
+  assert.equal(store.recipe.rules[2].hops, 1);
+  bus.execute(FocusCommand.change(() => true, () => ({ direction: 'in' })));
+  assert.deepEqual(FocusCommand.rules(store.recipe).map(({ rule }) => rule.direction), ['in', 'in']);
+  bus.execute(FocusCommand.remove([byQname('shapes::Circle')]));
+  assert.equal(FocusCommand.rules(store.recipe).length, 1);
+  bus.execute(FocusCommand.add([new FocusRule(m('shapes::render'))]));
+  assert.equal(FocusCommand.rules(store.recipe).length, 2, 'a focus another covers is kept');
+  bus.execute(FocusCommand.only([new FocusRule(m('shapes::demo'))]));
+  assert.deepEqual(FocusCommand.rules(store.recipe).map(({ rule }) => rule.match.describe()), ['qname shapes::demo']);
+  bus.execute(FocusCommand.clear());
+  assert.deepEqual(store.recipe.rules.map((r) => r.op), ['exclude'], 'ending the focus keeps the other rules');
+  bus.undo();
+  assert.equal(FocusCommand.rules(store.recipe).length, 1, 'and one undo brings it back');
+});
+
+test('a focus depth steps from 1 to 9 and then to all the way', () => {
+  assert.equal(FocusDefaults.step(1, -1), 1);
+  assert.equal(FocusDefaults.step(2, 1), 3);
+  assert.equal(FocusDefaults.step(FocusDefaults.MAX, 1), FocusRule.ALL);
+  assert.equal(FocusDefaults.step(FocusRule.ALL, 1), FocusRule.ALL);
+  assert.equal(FocusDefaults.step(FocusRule.ALL, -1), FocusDefaults.MAX);
+  assert.equal(FocusDefaults.label(FocusRule.ALL), '∞');
+  const d = new FocusDefaults();
+  d.hops = 2;
+  d.direction = 'out';
+  assert.deepEqual(d.rule(m('shapes')).toJSON(), { op: 'focus', match: { qname: 'shapes' }, direction: 'out', hops: 2 });
+});

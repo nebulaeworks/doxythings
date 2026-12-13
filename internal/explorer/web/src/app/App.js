@@ -9,6 +9,8 @@ import { LayoutSwitcher } from '../layout/LayoutSwitcher.js';
 import { CytoscapeRenderer } from '../render/CytoscapeRenderer.js';
 import { WheelGestures } from '../render/WheelGestures.js';
 import { Canvas } from '../ui/Canvas.js';
+import { FocusBar } from '../ui/FocusBar.js';
+import { FocusDefaults } from '../state/FocusDefaults.js';
 import { ContextMenu } from '../ui/ContextMenu.js';
 import { DocModal } from '../ui/DocModal.js';
 import { InsideView } from '../ui/InsideView.js';
@@ -145,10 +147,11 @@ export class App {
       const entity = graph.entity(id);
       if (entity !== null) inside.open(entity);
     };
-    const menu = new ContextMenu(get('menu'), store, bus, docs, views, inside, code);
+    const focus = new FocusDefaults();
+    const menu = new ContextMenu(get('menu'), store, bus, docs, views, inside, code, focus);
     const toast = new Toast(doc);
     const say = (text) => toast.show(text);
-    const canvas = new Canvas(get('canvas'), store, bus, views, engine, makeRenderer, menu, { say, openInside, tip, storage });
+    const canvas = new Canvas(get('canvas'), store, bus, views, engine, makeRenderer, menu, { say, openInside, tip, storage, focus });
     const saved = new SavedViews(get('saved-views'), store, bus, storage, this.#window.location.pathname, say);
     const toggleSidebar = () => get('main').classList.toggle('sidebar-hidden');
     const help = () => get('help').showModal();
@@ -159,6 +162,7 @@ export class App {
       code,
       menu,
       canvas,
+      new FocusBar(get('focus-bar'), store, bus, canvas, focus),
       saved,
       new Toolbar(get('toolbar'), store, bus, {
         canvas,

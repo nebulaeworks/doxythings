@@ -185,7 +185,7 @@ try {
   await mouse('mouseReleased', canvasRow.x, canvasRow.y, { button: 'right', clickCount: 1 });
   await sleep(150);
   const items = await evaluate("[...document.querySelectorAll('#menu button')].map(b => b.textContent)");
-  assert.ok(['Select', 'Expand', 'Expand all levels', 'Collapse', 'Exclude', 'Focus▸'].every((i) => items.includes(i)), `menu items: ${items}`);
+  assert.ok(['Select', 'Expand', 'Expand all levels', 'Collapse', 'Exclude', 'Focus on this'].every((i) => items.includes(i)), `menu items: ${items}`);
   ok('right-clicking an entity opens its menu');
 
   const before = await boxes();
@@ -516,13 +516,13 @@ try {
 
   // submenus open on hover after a moment, and long menus scroll
   await openMenu('shapes');
-  const focusAt = await evaluate("(() => { const b = [...document.querySelectorAll('#menu button')].find((x) => x.textContent.startsWith('Focus')); const r = b.getBoundingClientRect(); return { x: r.left + 20, y: r.top + r.height / 2 }; })()");
+  const focusAt = await evaluate("(() => { const b = [...document.querySelectorAll('#menu button')].find((x) => x.textContent.startsWith('Relations here')); const r = b.getBoundingClientRect(); return { x: r.left + 20, y: r.top + r.height / 2 }; })()");
   await mouse('mouseMoved', focusAt.x, focusAt.y);
   await sleep(200);
   assert.equal(await evaluate("document.querySelectorAll('#menu .submenu').length"), 0, 'not straight away');
   await sleep(500);
   assert.equal(await evaluate("document.querySelectorAll('#menu .submenu').length"), 1, 'but after resting on the item');
-  assert.ok((await menuItems()).some((i) => i.text === '2 hops'));
+  assert.ok((await menuItems()).some((i) => i.text.endsWith('calls')), 'the submenu lists the relation kinds');
   await escape();
   await send('Emulation.setDeviceMetricsOverride', { width: 1500, height: 260, deviceScaleFactor: 1, mobile: false });
   await sleep(200);
@@ -885,9 +885,53 @@ try {
   ok('the view can be saved as a picture');
 
   await openMenu('Shape');
-  await menuClick('What depends on this'); await settle();
+  await menuClick('What depends on this'); await settle(); await sleep(1500);
   assert.ok((await rules()).some((r) => /focus .*Shape.* in, all the way/.test(r)), `the menu focuses on what depends on it: ${await rules()}`);
   ok('What depends on this focuses on everything that uses it');
+
+  // the focus bar, the badges, and the menu while a focus is on
+  const bar = () => evaluate("(() => { const b = document.querySelector('#focus-bar'); return { shown: !b.hidden, chips: [...b.querySelectorAll('.focus-chip .chip-name')].map((c) => c.textContent), depths: [...b.querySelectorAll('.depth')].map((d) => d.textContent), framed: document.querySelector('#canvas').classList.contains('focused') }; })()");
+  let state = await bar();
+  assert.ok(state.shown && state.framed, `a focus shows the bar and frames the picture: ${JSON.stringify(state)}`);
+  assert.deepEqual(state.depths, ['∞'], 'the chip shows its depth');
+  assert.doesNotMatch(await evaluate("document.querySelector('#focus-bar').textContent"), /null/, 'one focus has no stray text');
+  const badges = () => evaluate("document.querySelector('#canvas > .surface')._cyreg.cy.nodes('[badge]').map((n) => n.data('badge'))");
+  const marks = await badges();
+  assert.ok(marks.some((b) => b === '−  ◎ ∞  +') && marks.includes('1'), `focused boxes carry a target, pulled-in ones their hops: ${marks}`);
+  await evaluate("document.querySelector('#focus-bar .focus-stepper button').click()"); await settle();
+  assert.ok((await rules()).some((r) => /focus .*Shape.* in, 9 hops/.test(r)), `minus steps down from all the way: ${await rules()}`);
+  await sleep(1500);
+  await evaluate("document.querySelector('#focus-bar .icon-choice[data-choice=both]').click()"); await settle();
+  assert.ok((await rules()).some((r) => /focus .*Shape.* both, 9 hops/.test(r)), `the bar sets which way: ${await rules()}`);
+  const stepperEnd = (end) => evaluate(`(() => { const cy = document.querySelector('#canvas > .surface')._cyreg.cy; const n = cy.nodes('[?focal]').first(); cy.zoom(1.3); cy.center(n); const z = cy.zoom(); const p = n.renderedPosition(); const w = n.data('badgeW'); const x = n.data('badgeX') + (${JSON.stringify(end)} === 'minus' ? -w / 2 + 5 : w / 2 - 5); const r = document.querySelector('#canvas > .surface').getBoundingClientRect(); return { x: r.left + p.x + x * z, y: r.top + p.y - n.renderedHeight() / 2 + 10 * z }; })()`);
+  await sleep(1000);
+  let end = await stepperEnd('minus'); await sleep(100); await click(end.x, end.y); await settle();
+  assert.ok((await rules()).some((r) => /focus .*Shape.* both, 8 hops/.test(r)), `the minus on a focused box steps its depth down: ${await rules()}`);
+  await sleep(1000);
+  end = await stepperEnd('plus'); await sleep(100); await click(end.x, end.y); await settle();
+  assert.ok((await rules()).some((r) => /focus .*Shape.* both, 9 hops/.test(r)), `and the plus steps it up: ${await rules()}`);
+  await shot('focus-stepper');
+  await openMenu('Circle');
+  let texts = (await menuItems()).map((i) => i.text);
+  assert.ok(texts.includes('Add to focus') && texts.includes('Focus on this only') && !texts.some((t) => t.startsWith('Remove from focus')), `a pulled-in entity can be added: ${texts}`);
+  await menuClick('Add to focus'); await settle();
+  state = await bar();
+  await shot('focus-bar');
+  assert.equal(state.chips.length, 2, `adding makes a second chip: ${JSON.stringify(state)}`);
+  assert.ok(await evaluate("!!document.querySelector('#focus-bar .depth.all')"), 'two focuses get a control for all of them');
+  await openMenu('Circle');
+  texts = (await menuItems()).map((i) => i.text);
+  assert.ok(texts.includes('Remove from focus') && texts.includes('Depth▸'), `a focused entity can be removed or deepened: ${texts}`);
+  await menuClick('Remove from focus'); await settle();
+  assert.equal((await bar()).chips.length, 1, 'removing takes its chip away');
+  await openMenu('Shape');
+  assert.ok((await menuItems()).some((i) => i.text === 'Remove from focus (ends the focus)'), 'the last one says it ends the focus');
+  await escape();
+  await evaluate("document.querySelector('#canvas').focus()");
+  await send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 }); await settle();
+  state = await bar();
+  assert.ok(!state.shown && !state.framed && !(await rules()).some((r) => r.startsWith('focus')), `Escape on the picture ends the focus: ${JSON.stringify(state)}`);
+  ok('the focus bar shows and changes the focus, boxes show their hops, and the menu adds and removes');
 
   await send('Page.navigate', { url: `file://${site}/index.html` }); await sleep(1200); await settle();
   const layoutIds = await evaluate("[...document.querySelector('select[aria-label=Layout]').options].map(o => o.value)");

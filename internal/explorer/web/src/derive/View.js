@@ -1,3 +1,5 @@
+import { FocusReach } from './FocusReach.js';
+
 /**
  * What is drawn: the boxes, their nesting and the edges between them. A view
  * is derived from a graph and a recipe and does not change afterwards.
@@ -18,6 +20,9 @@ export class View {
   /** Whether the view is narrowed to a neighbourhood. @type {boolean} */
   focused;
 
+  /** How the focus reached each entity: which are in focus and how far the rest are. @type {FocusReach} */
+  reach;
+
   /**
    * Create a view.
    *
@@ -30,8 +35,10 @@ export class View {
    * when something other than collapsing hides it.
    * @param {function(Relation): boolean} [counts] Says whether the filters
    * let a relation be drawn: its kind and its certainty.
+   * @param {FocusReach} [reach] How the focus reached each entity.
    */
-  constructor(roots, nodes, edges, stale, focused, why = () => null, counts = () => true) {
+  constructor(roots, nodes, edges, stale, focused, why = () => null, counts = () => true, reach = new FocusReach()) {
+    this.reach = reach;
     this.#why = why;
     this.#counts = counts;
     this.roots = roots;

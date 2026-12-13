@@ -4,6 +4,8 @@ import { Matcher } from '../recipe/Matcher.js';
 import { ExcludeRule } from '../recipe/ExcludeRule.js';
 import { FocusRule } from '../recipe/FocusRule.js';
 import { AddRuleCommand } from '../state/AddRuleCommand.js';
+import { FocusCommand } from '../state/FocusCommand.js';
+import { FocusDefaults } from '../state/FocusDefaults.js';
 import { EntityOverrideCommand } from '../state/EntityOverrideCommand.js';
 import { ExpandCommand } from '../state/ExpandCommand.js';
 import { OpenCommand } from '../state/OpenCommand.js';
@@ -58,8 +60,8 @@ export class ContextMenu extends Component {
   /** A submenu waiting to open or close while the pointer rests. @type {?number} */
   #timer = null;
 
-  /** How the next focus is done: direction and relation kind ("" for the enabled ones). @type {{direction: string, relations: string}} */
-  #focus = { direction: 'both', relations: '' };
+  /** The choices a new focus starts with. @type {FocusDefaults} */
+  #focus;
 
   /** Shows a class's inside view. @type {?InsideView} */
   #inside;
@@ -79,9 +81,11 @@ export class ContextMenu extends Component {
    * none.
    * @param {?CodeView} [code] Shows a function's code and flowchart; null
    * offers neither.
+   * @param {FocusDefaults} [focus] The choices a new focus starts with.
    */
-  constructor(root, store, bus, docs, views, inside = null, code = null) {
+  constructor(root, store, bus, docs, views, inside = null, code = null, focus = new FocusDefaults()) {
     super(root, store, bus);
+    this.#focus = focus;
     this.#docs = docs;
     this.#views = views;
     this.#inside = inside;
@@ -246,10 +250,10 @@ export class ContextMenu extends Component {
       null,
       ...this.#openItems(targets, empty),
       this.#item('Expand all levels', all((e) => new ExpandCommand(e.id, view, 99)), { disabled: empty }),
-      this.#submenu(view.focused ? 'Add to focus' : 'Focus', 'focus', () => this.#focusItems(targets)),
+      ...this.#focusItems(targets),
       this.#item(
         several ? 'What depends on these' : 'What depends on this',
-        all((e) => new AddRuleCommand(new FocusRule(where(e), FocusRule.EVERY, 'in', FocusRule.ALL))),
+        () => this.bus.execute(FocusCommand.add(targets.map((e) => new FocusRule(where(e), FocusRule.EVERY, 'in', FocusRule.ALL)))),
         { title: 'Everything that uses it in any way, directly or through others: what a change to it could affect' },
       ),
       !several && reason === 'excluded'
@@ -318,56 +322,52 @@ export class ContextMenu extends Component {
   }
 
   /**
-   * The Focus submenu: how many hops to show around the entities, and which
-   * way and which relations to follow. The choices stay ticked for next time.
+   * The items that focus on the entities. Without a focus there is one, to
+   * focus on them. With one, an entity pulled in can be added to the focus,
+   * a focused one taken out of it or looked at deeper or shallower, and
+   * either can become the only thing in focus.
    *
-   * @param {Entity[]} targets The entities to focus on.
-   * @return {Array<?MenuItem>} The items.
+   * @param {Entity[]} targets The entities.
+   * @return {MenuItem[]} The items.
    */
   #focusItems(targets) {
-    const f = this.#focus;
-    const focus = (hops) => () =>
-      targets.forEach((e) =>
-        this.bus.execute(
-          new AddRuleCommand(
-            new FocusRule(new Matcher({ qname: e.qname }), f.relations ? [f.relations] : null, f.direction, hops),
-          ),
-        ),
-      );
-    const choose = (field, value) => () => {
-      this.#focus = { ...this.#focus, [field]: value };
-      this.#redraw();
-    };
-    const graph = this.store.graph;
-    return [
-      this.#item('Neighbours (1 hop)', focus(1)),
-      this.#item('2 hops', focus(2)),
-      this.#item('3 hops', focus(3)),
-      null,
-      ...[
-        ['both', 'Both ways'],
-        ['out', 'What it uses'],
-        ['in', 'What uses it'],
-      ].map(([value, label]) =>
-        this.#item(label, choose('direction', value), { checked: f.direction === value, radio: true, keepOpen: true }),
-      ),
-      null,
-      this.#submenu('Following', 'focus-relations', () => [
-        this.#item('Enabled relations', choose('relations', ''), {
-          checked: f.relations === '',
-          radio: true,
-          keepOpen: true,
+    const view = this.#views.view;
+    const rules = () => targets.map((e) => this.#focus.rule(new Matcher({ qname: e.qname })));
+    const several = targets.length > 1;
+    if (!view.focused)
+      return [
+        this.#item(several ? 'Focus on these' : 'Focus on this', () => this.bus.execute(FocusCommand.add(rules())), {
+          title: 'Show only these and what is around them; the focus bar sets how far',
         }),
-        null,
-        ...this.#relationKinds().map((k) =>
-          this.#item(graph.relationKinds[k]?.label ?? k, choose('relations', k), {
-            checked: f.relations === k,
-            radio: true,
-            keepOpen: true,
-          }),
+      ];
+    const graph = this.store.graph;
+    const focal = targets.every((e) => view.reach.isFocal(e.id));
+    const only = this.#item(several ? 'Focus on these only' : 'Focus on this only', () => this.bus.execute(FocusCommand.only(rules())));
+    if (!focal)
+      return [
+        this.#item('Add to focus', () => this.bus.execute(FocusCommand.add(rules())), {
+          title: 'Show what is around it too',
+        }),
+        only,
+      ];
+    const selects = (rule) => targets.some((e) => rule.match.matches(e, graph));
+    const left = FocusCommand.rules(this.store.recipe).filter(({ rule }) => !selects(rule));
+    const depth = Math.max(...targets.map((e) => view.reach.depthOf(e.id)));
+    const depths = [...Array.from({ length: 5 }, (_, i) => i + 1), FocusRule.ALL];
+    return [
+      this.#item(left.length === 0 ? 'Remove from focus (ends the focus)' : 'Remove from focus', () =>
+        this.bus.execute(FocusCommand.remove(targets)),
+      ),
+      this.#submenu('Depth', 'focus-depth', () =>
+        depths.map((hops) =>
+          this.#item(hops >= FocusRule.ALL ? 'All the way' : `${hops} hop${hops === 1 ? '' : 's'}`, () => {
+            this.#focus.hops = hops;
+            this.bus.execute(FocusCommand.change((rule) => selects(rule), () => ({ hops })));
+          }, { checked: depth === hops, radio: true, keepOpen: true }),
         ),
-      ]),
-    ];
+      ),
+      left.length > 0 ? only : null,
+    ].filter((item) => item !== null);
   }
 
   /**

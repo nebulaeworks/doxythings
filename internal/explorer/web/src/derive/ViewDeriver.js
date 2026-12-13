@@ -48,6 +48,7 @@ export class ViewDeriver {
       context.focused,
       (e) => context.hiddenReason(e),
       (r) => context.relationEnabled(r) && certainty.has(r.certainty),
+      context.reach,
     );
   }
 

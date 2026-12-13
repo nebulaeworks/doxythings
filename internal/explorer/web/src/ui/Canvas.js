@@ -7,8 +7,8 @@ import { OpenCommand } from '../state/OpenCommand.js';
 import { Recipe } from '../recipe/Recipe.js';
 import { ReplaceRecipeCommand } from '../state/ReplaceRecipeCommand.js';
 import { Matcher } from '../recipe/Matcher.js';
-import { FocusRule } from '../recipe/FocusRule.js';
-import { AddRuleCommand } from '../state/AddRuleCommand.js';
+import { FocusCommand } from '../state/FocusCommand.js';
+import { FocusDefaults } from '../state/FocusDefaults.js';
 import { SelectCommand } from '../state/SelectCommand.js';
 import { Cycles } from '../derive/Cycles.js';
 import { Heat } from '../derive/Heat.js';
@@ -95,6 +95,9 @@ export class Canvas extends Component {
   /** The note that says what the glow means. @type {HTMLElement} */
   #heatNote;
 
+  /** The choices a new focus starts with. @type {FocusDefaults} */
+  #focus;
+
   /**
    * Create the canvas.
    *
@@ -106,11 +109,12 @@ export class Canvas extends Component {
    * @param {function(HTMLElement, RendererHandlers): Renderer} makeRenderer
    * Creates the renderer for an element, given the handlers to call.
    * @param {ContextMenu} menu The context menu.
-   * @param {{say: ?function(string): void, openInside: ?function(string): void, tip: ?LineTip, storage: ?Storage}} [parts]
+   * @param {{say: ?function(string): void, openInside: ?function(string): void, tip: ?LineTip, storage: ?Storage, focus: ?FocusDefaults}} [parts]
    * The rest it works with, all optional: say, which shows the user a short
    * message; openInside, which opens a class's inside view given its id;
-   * tip, the note over a line under the pointer; and storage, which
-   * remembers what the boxes glow by.
+   * tip, the note over a line under the pointer; storage, which
+   * remembers what the boxes glow by; and focus, the choices a new focus
+   * starts with.
    */
   constructor(root, store, bus, views, engine, makeRenderer, menu, parts = {}) {
     super(root, store, bus);
@@ -119,6 +123,7 @@ export class Canvas extends Component {
     this.#say = say;
     this.#tip = parts.tip ?? null;
     this.#storage = parts.storage ?? null;
+    this.#focus = parts.focus ?? new FocusDefaults();
     try {
       const saved = this.#storage?.getItem(Canvas.HEAT_KEY);
       if (Heat.available(store.graph).includes(saved)) this.#heat = saved;
@@ -160,11 +165,12 @@ export class Canvas extends Component {
       background: () => bus.execute(new SelectCommand(null)),
       inside: openInside,
       hover: (id, x, y) => this.#tip?.show(id === null ? null : this.#views.view.edge(id), x, y),
+      depth: (id, by) => this.#deepen(id, by),
     });
     root.tabIndex = 0;
     root.setAttribute(
       'aria-label',
-      'Code graph. Arrow keys move, plus and minus zoom, 0 fits the view.',
+      'Code graph. Arrow keys move, plus and minus zoom, 0 fits the view, Escape ends a focus.',
     );
     root.addEventListener('keydown', (e) => {
       if (e.target === root) this.#key(e);
@@ -330,6 +336,7 @@ export class Canvas extends Component {
     const fit = this.#fitNext || view.focused !== this.#wasFocused;
     this.#fitNext = false;
     this.#wasFocused = view.focused;
+    this.root.classList.toggle('focused', view.focused);
     this.#renderer.render(view, layout, this.store.selection, fit);
     this.#status.textContent = `${view.nodes.size} boxes · ${view.edges.length} edges · layout ${Math.round(layout.ms)} ms`;
     this.#highlight();
@@ -401,8 +408,46 @@ export class Canvas extends Component {
     else if (event.key === '+' || event.key === '=') this.zoomBy(1.25);
     else if (event.key === '-' || event.key === '_') this.zoomBy(0.8);
     else if (event.key === '0') this.fit();
+    else if (event.key === 'Escape' && this.#views.view.focused) this.bus.execute(FocusCommand.clear());
     else return;
     event.preventDefault();
+  }
+
+  /**
+   * Make the focus on an entity look one step deeper or shallower, as its
+   * box's depth stepper asks.
+   *
+   * @param {string} id The entity's id.
+   * @param {number} by +1 for deeper, -1 for shallower.
+   */
+  #deepen(id, by) {
+    const graph = this.store.graph;
+    const entity = graph.entity(id);
+    if (entity === null) return;
+    const depth = this.#views.view.reach.depthOf(id);
+    if (depth !== null) this.#focus.hops = FocusDefaults.step(depth, by);
+    this.bus.execute(
+      FocusCommand.change((rule) => rule.match.matches(entity, graph), (rule) => ({ hops: FocusDefaults.step(rule.hops, by) })),
+    );
+  }
+
+  /**
+   * Light some boxes up while the pointer is over something that stands for
+   * them, such as their name in the focus bar.
+   *
+   * @param {?Set<string>} ids The entities' ids, or null to put them back.
+   */
+  spot(ids) {
+    this.#renderer.spot(ids);
+  }
+
+  /**
+   * Bring a box to the middle of the picture, when it is drawn.
+   *
+   * @param {string} id The entity's id.
+   */
+  centerOn(id) {
+    if (this.#views.view.node(id) !== null) this.#renderer.centerOn(id);
   }
 
   /**
@@ -443,9 +488,7 @@ export class Canvas extends Component {
     else if (inside.length > 0)
       this.#say(Canvas.whyEmpty(node.entity.name, inside.map((c) => view.hiddenReason(c))));
     else
-      this.bus.execute(
-        new AddRuleCommand(new FocusRule(new Matcher({ qname: node.entity.qname }), null, 'both', 1)),
-      );
+      this.bus.execute(FocusCommand.add([this.#focus.rule(new Matcher({ qname: node.entity.qname }))]));
   }
 
   /**

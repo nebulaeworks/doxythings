@@ -1,6 +1,6 @@
 :root {
   --bg: #fafbfc; --panel: #ffffff; --ink: #1c2330; --muted: #667085; --border: #c8d0dc;
-  --accent: #1d6fdc; --hover: #eef3fb; --warn: #b54708; --heat: #f76707; --heat-warn: #d92d20;
+  --accent: #1d6fdc; --focus: #f2b600; --focus-ink: #1c2330; --hover: #eef3fb; --warn: #b54708; --heat: #f76707; --heat-warn: #d92d20;
   --cov-run: #dcf3e6; --cov-partial: #fdf0d2; --cov-never: #fbe0dd;
   --node-scope: #dce8fb; --node-type: #f4f7fd; --node-callable: #f6ecd9; --node-variable: #e6f3e9;
   --edge-structure: #7a8394; --edge-behaviour: #1d6fdc; --edge-ownership: #8a4fd6; --edge-data: #d9822b;
@@ -12,7 +12,7 @@
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
     --bg: #14181f; --panel: #1b212b; --ink: #e4e8ef; --muted: #98a2b3; --border: #3a4352;
-    --accent: #5ea0ff; --hover: #232c3a; --warn: #fdb022; --heat: #ff922b; --heat-warn: #f97066;
+    --accent: #5ea0ff; --focus: #ffd43b; --focus-ink: #14181f; --hover: #232c3a; --warn: #fdb022; --heat: #ff922b; --heat-warn: #f97066;
     --cov-run: #1d3a2b; --cov-partial: #3d3220; --cov-never: #46221f;
     --node-scope: #26364f; --node-type: #202938; --node-callable: #3a3226; --node-variable: #243a2c;
     --edge-structure: #98a2b3; --edge-behaviour: #5ea0ff; --edge-ownership: #b58cf0; --edge-data: #f0a35c;
@@ -55,6 +55,24 @@ main.sidebar-hidden #sidebar, main.sidebar-hidden .splitter { display: none; }
 
 .canvas { position: relative; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
 .surface { flex: 1; min-height: 0; background: var(--bg); }
+/* the focus bar, and the frame round the picture while a focus is on */
+.canvas.focused > .surface { box-shadow: inset 0 0 0 3px var(--focus); }
+.focus-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 4px 10px; border-bottom: 1px solid var(--border); background: color-mix(in srgb, var(--focus) 14%, var(--panel)); font-size: 12px; }
+.focus-bar[hidden] { display: none; }
+.focus-title { display: inline-flex; align-items: center; gap: 4px; font-weight: 600; }
+.focus-title svg { color: var(--focus); stroke-width: 2; }
+.focus-chips, .focus-list { display: flex; flex-wrap: wrap; gap: 6px; }
+.focus-more { position: relative; }
+.focus-more > summary { cursor: pointer; }
+.focus-more .focus-list { position: absolute; z-index: 6; top: calc(100% + 4px); left: 0; flex-direction: column; align-items: flex-start; padding: 6px; background: var(--panel); border: 1px solid var(--border); border-radius: 8px; box-shadow: 0 4px 16px rgba(0, 0, 0, .18); }
+.focus-chip { display: inline-flex; align-items: center; gap: 2px; padding: 1px 4px 1px 8px; border: 1.5px solid var(--focus); border-radius: 99px; background: var(--bg); }
+.focus-chip button, .focus-stepper button, .focus-clear { display: inline-flex; align-items: center; border: 0; background: none; color: var(--ink); cursor: pointer; font: inherit; padding: 0 3px; border-radius: 99px; }
+.focus-chip button:hover, .focus-stepper button:hover, .focus-clear:hover { background: var(--hover); }
+.focus-chip .chip-name { font-weight: 600; }
+.focus-stepper { display: inline-flex; align-items: center; border: 1px solid var(--border); border-radius: 99px; background: var(--bg); }
+.focus-stepper .depth { min-width: 1.4em; text-align: center; font-variant-numeric: tabular-nums; font-weight: 600; }
+.focus-stepper .depth.all { color: var(--muted); font-weight: normal; }
+.focus-clear { margin-left: auto; padding: 3px; }
 .status { padding: 4px 12px; border-top: 1px solid var(--border); background: var(--panel); font-size: 12px; }
 
 ul.tree, ul.tree ul { list-style: none; margin: 0; padding-left: 14px; } ul.tree { padding-left: 0; }

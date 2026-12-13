@@ -73,9 +73,17 @@ export class FocusRule extends Rule {
     const follows = (r) => (explicit === null ? context.relationEnabled(r) : every || explicit.has(r.kind));
     if (explicit !== null) context.draw(every ? null : this.relations);
     // Relations belong to members, so a container starts from everything in it.
-    const start = entities.flatMap((e) => [e, ...context.graph.descendantsOf(e)]);
-    const seen = new Set(start);
-    let frontier = start;
+    const reach = context.reach;
+    const origin = new Map();
+    for (const e of entities) {
+      reach.focus(e, this.hops);
+      for (const d of [e, ...context.graph.descendantsOf(e)]) {
+        if (!origin.has(d)) origin.set(d, e);
+        reach.reach(d, 0, e, null);
+      }
+    }
+    const seen = new Set(origin.keys());
+    let frontier = [...seen];
     for (let hop = 0; hop < this.hops; hop++) {
       const next = [];
       for (const e of frontier) {
@@ -87,6 +95,8 @@ export class FocusRule extends Rule {
           const other = context.graph.entity(otherId);
           if (follows(r) && !seen.has(other)) {
             seen.add(other);
+            origin.set(other, origin.get(e));
+            reach.reach(other, hop + 1, origin.get(e), r);
             next.push(other);
           }
         }
@@ -94,6 +104,18 @@ export class FocusRule extends Rule {
       frontier = next;
     }
     context.keep(seen);
+  }
+
+  /**
+   * The same focus with some of its choices changed.
+   *
+   * @param {{relations: ?(string[]|undefined), direction: (string|undefined), hops: (number|undefined)}} patch
+   * The choices to change; the rest stay.
+   * @return {FocusRule} The new rule.
+   */
+  with(patch) {
+    const pick = (key) => (patch[key] === undefined ? this[key] : patch[key]);
+    return new FocusRule(this.match, pick('relations'), pick('direction'), pick('hops'));
   }
 
   /**

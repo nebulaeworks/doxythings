@@ -253,6 +253,18 @@ export class UmlNotation {
   }
 
   /**
+   * How much of a box's top-right corner the inside view's mark takes, so
+   * that other marks can sit beside it.
+   *
+   * @param {ViewNode} node The box.
+   * @return {number} The width in pixels from the right side, or 0 when the
+   * box has no mark.
+   */
+  markRoom(node) {
+    return this.#plan(node).mark ? UmlNotation.MARK + UmlNotation.MARK_INSET + 2 : 0;
+  }
+
+  /**
    * Where the inside view's mark goes in a box.
    *
    * @param {ViewNode} node The box.

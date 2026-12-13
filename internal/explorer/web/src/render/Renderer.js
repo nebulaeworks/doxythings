@@ -13,7 +13,8 @@ export class Renderer {
    * select(id, additive), activate(id), context(id, x, y), background(), and
    * optionally inside(id), for a click on a class's inside view mark, and
    * hover(id, x, y), told the line under the pointer, or null when it
-   * leaves one.
+   * leaves one, and depth(id, by), for a click on the depth stepper of a
+   * focused box, with -1 or +1.
    */
   constructor(handlers) {
     if (new.target === Renderer) throw new TypeError('Renderer is abstract');
@@ -86,6 +87,14 @@ export class Renderer {
   centerOn(id) {
     throw new Error(`${this.constructor.name} must define centerOn`);
   }
+
+  /**
+   * Light some boxes up while the pointer is over something that stands for
+   * them elsewhere on the page.
+   *
+   * @param {?Set<string>} ids The boxes' ids, or null to put them back.
+   */
+  spot(ids) {}
 
   /**
    * Redo the styling, for example after the colour scheme changed.

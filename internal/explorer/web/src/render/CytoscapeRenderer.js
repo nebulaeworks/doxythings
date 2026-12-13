@@ -3,6 +3,7 @@ import { EdgeRoute } from './EdgeRoute.js';
 import { RelationStyle } from './RelationStyle.js';
 import { WheelGestures } from './WheelGestures.js';
 import { Renderer } from './Renderer.js';
+import { FocusDefaults } from '../state/FocusDefaults.js';
 
 /**
  * Draws views with Cytoscape.js: nested boxes with orthogonal edges, pan and
@@ -20,6 +21,30 @@ export class CytoscapeRenderer extends Renderer {
 
   /** Views with this many boxes or more change without animation, to stay fast. @type {number} */
   static ANIMATE_BELOW = 250;
+
+  /** How much a box pulled into a focus fades for each hop past the first. @type {number} */
+  static FADE_PER_HOP = 0.08;
+
+  /** The faintest a box pulled into a focus gets. @type {number} */
+  static FADE_FLOOR = 0.76;
+
+  /** The smallest size, on screen, at which hop badges are still drawn. @type {number} */
+  static BADGE_MIN_PX = 7;
+
+  /** The size of the text of hop badges. @type {number} */
+  static BADGE_FONT = 11;
+
+  /** The font of hop badges. @type {string} */
+  static BADGE_FAMILY = 'system-ui, sans-serif';
+
+  /** The room round the text of a hop badge, and between it and the box's sides. @type {number} */
+  static BADGE_PAD = 3;
+
+  /** The share of a focused box's badge, at each end, that steps its depth down or up. @type {number} */
+  static STEP_SHARE = 0.34;
+
+  /** Measures the text of badges; made on first use. @type {?CanvasRenderingContext2D} */
+  #measure = null;
 
   /** How far the mouse must move before a press on a box is a drag. @type {number} */
   static DRAG_PIXELS = 4;
@@ -107,6 +132,9 @@ export class CytoscapeRenderer extends Renderer {
       if (oe) this.handlers.hover?.(e.target.id(), oe.clientX, oe.clientY);
     });
     this.#cy.on('mouseout', 'edge', () => this.handlers.hover?.(null, 0, 0));
+    // A box in or near a focus says why it is there.
+    this.#cy.on('mouseover', 'node', (e) => (container.title = e.target.data('why') ?? ''));
+    this.#cy.on('mouseout', 'node', () => (container.title = ''));
     // The library reports nothing once the pointer has left the picture.
     container.addEventListener('mouseleave', () => this.handlers.hover?.(null, 0, 0));
     this.#cy.on('cxttap', 'node', (e) => {
@@ -222,6 +250,12 @@ export class CytoscapeRenderer extends Renderer {
   #tapped(event) {
     if (this.#dragged) return;
     const id = event.target.id();
+    const step = this.#onStepper(event);
+    if (step !== 0) {
+      this.#lastTap = { id: null, time: 0 };
+      this.handlers.depth?.(id, step);
+      return;
+    }
     if (this.#onMark(event)) {
       this.handlers.inside?.(id);
       return;
@@ -330,6 +364,48 @@ export class CytoscapeRenderer extends Renderer {
         selector: 'edge.lit',
         style: { width: 3, opacity: 1, 'z-index': 10001 },
       },
+      { selector: 'node[fade]', style: { opacity: 'data(fade)' } },
+      {
+        selector: 'node[badge]',
+        style: {
+          label: 'data(badge)',
+          'font-size': CytoscapeRenderer.BADGE_FONT,
+          'font-family': CytoscapeRenderer.BADGE_FAMILY,
+          'font-weight': 'bold',
+          color: c('--accent'),
+          'text-valign': 'top',
+          'text-halign': 'center',
+          'text-margin-x': 'data(badgeX)',
+          'text-margin-y': 'data(badgeY)',
+          'text-background-color': c('--panel'),
+          'text-background-opacity': 1,
+          'text-background-shape': 'round-rectangle',
+          'text-background-padding': CytoscapeRenderer.BADGE_PAD - 1,
+          'text-border-width': 1,
+          'text-border-color': c('--accent'),
+          'text-border-opacity': 1,
+          'min-zoomed-font-size': CytoscapeRenderer.BADGE_MIN_PX,
+        },
+      },
+      {
+        selector: 'node[?focal]',
+        style: {
+          'border-width': 3,
+          'border-color': c('--focus'),
+          color: c('--focus-ink'),
+          'text-background-color': c('--focus'),
+          'text-border-color': c('--focus-ink'),
+        },
+      },
+      {
+        selector: 'node.spot',
+        style: {
+          'underlay-color': c('--accent'),
+          'underlay-opacity': 0.35,
+          'underlay-padding': 6,
+          'underlay-shape': 'round-rectangle',
+        },
+      },
       { selector: 'node.faded', style: { opacity: 0.75 } },
       { selector: 'edge.faded', style: { opacity: 0.55 } },
       {
@@ -412,6 +488,7 @@ export class CytoscapeRenderer extends Renderer {
             kindClass: node.kindClass,
             z: depth(node),
             image: this.#picture(node, b, palette),
+            ...this.#focusData(view.reach, node, b.width),
           },
           style: { width: b.width, height: b.height },
           position: { x: b.x + b.width / 2, y: b.y + b.height / 2 },
@@ -446,6 +523,96 @@ export class CytoscapeRenderer extends Renderer {
     if (this.#animationMs > 0 && before.size > 0 && view.nodes.size < CytoscapeRenderer.ANIMATE_BELOW)
       this.#animate(layout, before, viewport, target);
     this.select(selection);
+  }
+
+  /**
+   * What a box shows about the focus. A focused box is outlined and carries
+   * a stepper with its depth, "− ◎ 2 +"; a box pulled in carries how many
+   * hops away it is and fades a little more the further it is; both explain
+   * themselves when hovered. The badge sits inside the top-right corner,
+   * beside the inside view's mark when the box has one.
+   *
+   * @param {FocusReach} reach How the focus reached each entity.
+   * @param {ViewNode} node The box.
+   * @param {number} width The box's width.
+   * @return {object} The data to add to the box: focal, badge, its place
+   * (badgeX, badgeY) and width (badgeW), fade and why, each only when it
+   * applies.
+   */
+  #focusData(reach, node, width) {
+    const data = {};
+    const id = node.id;
+    const why = reach.note(id);
+    if (why !== null) data.why = why;
+    const depth = reach.depthOf(id);
+    const hops = reach.of(id)?.hops ?? 0;
+    if (depth !== null) {
+      data.focal = true;
+      data.badge = `−  ◎ ${FocusDefaults.label(depth)}  +`;
+    } else if (hops > 0) {
+      data.badge = String(hops);
+      data.fade = Math.max(CytoscapeRenderer.FADE_FLOOR, 1 - (hops - 1) * CytoscapeRenderer.FADE_PER_HOP);
+    }
+    if (data.badge !== undefined) {
+      const pad = CytoscapeRenderer.BADGE_PAD;
+      const w = this.#textWidth(data.badge) + 2 * pad;
+      const room = this.#notation.markRoom(node);
+      data.badgeW = w;
+      data.badgeX = width / 2 - room - pad - w / 2;
+      data.badgeY = CytoscapeRenderer.BADGE_FONT + 2 * pad + 1;
+    }
+    return data;
+  }
+
+  /**
+   * How wide a badge's text is.
+   *
+   * @param {string} text The text.
+   * @return {number} The width in pixels.
+   */
+  #textWidth(text) {
+    if (this.#measure === null) {
+      this.#measure = document.createElement('canvas').getContext('2d');
+      this.#measure.font = `bold ${CytoscapeRenderer.BADGE_FONT}px ${CytoscapeRenderer.BADGE_FAMILY}`;
+    }
+    return this.#measure.measureText(text).width;
+  }
+
+  /**
+   * Which end of a focused box's depth stepper a click landed on.
+   *
+   * @param {object} event The Cytoscape event.
+   * @return {number} -1 for fewer hops, +1 for more, 0 when the click is not
+   * on either end or the stepper is too small to see.
+   */
+  #onStepper(event) {
+    const n = event.target;
+    if (!n.data('focal') || !event.position) return 0;
+    if (this.#cy.zoom() * CytoscapeRenderer.BADGE_FONT < CytoscapeRenderer.BADGE_MIN_PX) return 0;
+    const p = n.position();
+    const w = n.data('badgeW');
+    const left = p.x + n.data('badgeX') - w / 2;
+    const top = p.y - n.height() / 2 + CytoscapeRenderer.BADGE_PAD;
+    const x = (event.position.x - left) / w;
+    const y = event.position.y - top;
+    if (y < -2 || y > CytoscapeRenderer.BADGE_FONT + 2 * CytoscapeRenderer.BADGE_PAD + 2) return 0;
+    if (x >= -0.05 && x <= CytoscapeRenderer.STEP_SHARE) return -1;
+    if (x >= 1 - CytoscapeRenderer.STEP_SHARE && x <= 1.05) return 1;
+    return 0;
+  }
+
+  /**
+   * Light some boxes up while the pointer is over something that stands for
+   * them elsewhere on the page.
+   *
+   * @param {?Set<string>} ids The boxes' ids, or null to put them back.
+   */
+  spot(ids) {
+    const cy = this.#cy;
+    cy.batch(() => {
+      cy.nodes('.spot').removeClass('spot');
+      if (ids !== null) cy.nodes().filter((n) => ids.has(n.id())).addClass('spot');
+    });
   }
 
   /**
