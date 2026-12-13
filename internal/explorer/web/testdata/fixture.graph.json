@@ -1,0 +1,1830 @@
+{
+  "format": "doxythings-graph",
+  "version": 1,
+  "generator": {
+    "name": "doxythings",
+    "version": "dev",
+    "source": "clang-ast"
+  },
+  "language": "c++",
+  "scopeSeparator": "::",
+  "entityKinds": {
+    "class": {
+      "class": "type",
+      "label": "Class"
+    },
+    "class-template": {
+      "class": "type",
+      "label": "Class template"
+    },
+    "constructor": {
+      "class": "callable",
+      "label": "Constructor"
+    },
+    "destructor": {
+      "class": "callable",
+      "label": "Destructor"
+    },
+    "enum": {
+      "class": "type",
+      "label": "Enum"
+    },
+    "field": {
+      "class": "variable",
+      "label": "Field"
+    },
+    "function": {
+      "class": "callable",
+      "label": "Function"
+    },
+    "function-template": {
+      "class": "callable",
+      "label": "Function template"
+    },
+    "method": {
+      "class": "callable",
+      "label": "Method"
+    },
+    "namespace": {
+      "class": "scope",
+      "label": "Namespace"
+    },
+    "struct": {
+      "class": "type",
+      "label": "Struct"
+    },
+    "union": {
+      "class": "type",
+      "label": "Union"
+    },
+    "variable": {
+      "class": "variable",
+      "label": "Variable"
+    }
+  },
+  "relationKinds": {
+    "borrows": {
+      "category": "ownership",
+      "label": "borrows",
+      "inverse": "borrowed by"
+    },
+    "calls": {
+      "category": "behaviour",
+      "label": "calls",
+      "inverse": "called by"
+    },
+    "creates": {
+      "category": "ownership",
+      "label": "creates",
+      "inverse": "created by"
+    },
+    "includes": {
+      "category": "structure",
+      "label": "includes",
+      "inverse": "included by"
+    },
+    "inherits": {
+      "category": "structure",
+      "label": "inherits",
+      "inverse": "inherited by"
+    },
+    "instantiates": {
+      "category": "structure",
+      "label": "instantiates",
+      "inverse": "instantiated by"
+    },
+    "owns": {
+      "category": "ownership",
+      "label": "owns",
+      "inverse": "owned by"
+    },
+    "reads": {
+      "category": "data",
+      "label": "reads",
+      "inverse": "read by"
+    },
+    "throws": {
+      "category": "behaviour",
+      "label": "throws",
+      "inverse": "thrown by"
+    },
+    "transfers": {
+      "category": "ownership",
+      "label": "transfers",
+      "inverse": "transferred by"
+    },
+    "uses-type": {
+      "category": "structure",
+      "label": "uses type",
+      "inverse": "type used by"
+    },
+    "writes": {
+      "category": "data",
+      "label": "writes",
+      "inverse": "written by"
+    }
+  },
+  "entities": [
+    {
+      "id": "c:shapes",
+      "name": "shapes",
+      "qname": "shapes",
+      "kind": "namespace",
+      "loc": {
+        "file": "fixture.cpp",
+        "line": 7,
+        "endLine": 112
+      }
+    },
+    {
+      "id": "c:shapes::(anonymous)",
+      "name": "(anonymous)",
+      "qname": "shapes::(anonymous)",
+      "kind": "namespace",
+      "parent": "c:shapes",
+      "linkage": "internal",
+      "loc": {
+        "file": "fixture.cpp",
+        "line": 55,
+        "endLine": 58
+      }
+    },
+    {
+      "id": "f:_ZN6shapes12_GLOBAL__N_14bumpEv",
+      "name": "bump",
+      "qname": "shapes::(anonymous)::bump",
+      "kind": "function",
+      "parent": "c:shapes::(anonymous)",
+      "linkage": "internal",
+      "loc": {
+        "file": "fixture.cpp",
+        "line": 57,
+        "endLine": 57
+      },
+      "def": {
+        "file": "fixture.cpp",
+        "line": 57,
+        "endLine": 57
+      },
+      "sig": "int ()",
+      "metrics": {
+        "complexity": 1,
+        "depth": 0
+      },
+      "flow": [
+        {
+          "k": "return",
+          "s": [
+            13,
+            29
+          ]
+        }
+      ]
+    },
+    {
+      "id": "v:shapes::(anonymous)::counter",
+      "name": "counter",
+      "qname": "shapes::(anonymous)::counter",
+      "kind": "variable",
+      "parent": "c:shapes::(anonymous)",
+      "linkage": "internal",
+      "loc": {
+        "file": "fixture.cpp",
+        "line": 56,
+        "endLine": 56
+      },
+      "sig": "int"
+    },
+    {
+      "id": "c:shapes::Canvas",
+      "name": "Canvas",
+      "qname": "shapes::Canvas",
+      "kind": "class",
+      "parent": "c:shapes",
+      "loc": {
+        "file": "fixture.cpp",
+        "line": 35,
+        "endLine": 53
+      }
+    },
+    {
+      "id": "f:_ZN6shapes6Canvas3addESt10unique_ptrINS_5ShapeESt14default_deleteIS2_EE",
+      "name": "add",
+      "qname": "shapes::Canvas::add",
+      "kind": "method",
+      "parent": "c:shapes::Canvas",
+      "access": "public",
+      "loc": {
+        "file": "fixture.cpp",
+        "line": 37,
+        "endLine": 37
+      },
+      "def": {
+        "file": "fixture.cpp",
+        "line": 37,
+        "endLine": 37
+      },
+      "sig": "void (std::unique_ptr\u003cShape\u003e)",
+      "params": [
+        {
+          "name": "shape",
+          "type": "std::unique_ptr\u003cShape\u003e"
+        }
+      ],
+      "metrics": {
+        "complexity": 1,
+        "depth": 0
+      },
+      "flow": [
+        {
+          "k": "do",
+          "s": [
+            45,
+            80
+          ]
+        }
+      ]
+    },
+    {
+      "id": "f:_ZN6shapes6Canvas4bindERNS_5ShapeE",
+      "name": "bind",
+      "qname": "shapes::Canvas::bind",
+      "kind": "method",
+      "parent": "c:shapes::Canvas",
+      "access": "public",
+      "loc": {
+        "file": "fixture.cpp",
+        "line": 40,
+        "endLine": 40
+      },
+      "def": {
+        "file": "fixture.cpp",
+        "line": 40,
+        "endLine": 40
+      },
+      "sig": "void (Shape \u0026)",
+      "params": [
+        {
+          "name": "s",
+          "type": "Shape \u0026"
+        }
+      ],
+      "metrics": {
+        "complexity": 1,
+        "depth": 0
+      },
+      "flow": [
+        {
+          "k": "do",
+          "s": [
+            26,
+            37
+          ]
+        }
+      ]
+    },
+    {
+      "id": "v:shapes::Canvas::bound_",
+      "name": "bound_",
+      "qname": "shapes::Canvas::bound_",
+      "kind": "field",
+      "parent": "c:shapes::Canvas",
+      "access": "private",
+      "loc": {
+        "file": "fixture.cpp",
+        "line": 51,
+        "endLine": 51
+      },
+      "sig": "Shape *"
+    },
+    {
+      "id": "v:shapes::Canvas::label_",
+      "name": "label_",
+      "qname": "shapes::Canvas::label_",
+      "kind": "field",
+      "parent": "c:shapes::Canvas",
+      "access": "private",
+      "loc": {
+        "file": "fixture.cpp",
+        "line": 49,
+        "endLine": 49
+      },
+      "sig": "std::shared_ptr\u003cLabel\u003e"
+    },
+    {
+      "id": "f:_ZN6shapes6Canvas7observeEPNS_6CircleE",
+      "name": "observe",
+      "qname": "shapes::Canvas::observe",
+      "kind": "method",
+      "parent": "c:shapes::Canvas",
+      "access": "public",
+      "loc": {
+        "file": "fixture.cpp",
+        "line": 39,
+        "endLine": 39
+      },
+      "def": {
+        "file": "fixture.cpp",
+        "line": 39,
+        "endLine": 39
+      },
+      "sig": "void (Circle *)",
+      "params": [
+        {
+          "name": "c",
+          "type": "Circle *"
+        }
+      ],
+      "metrics": {
+        "complexity": 1,
+        "depth": 0
+      },
+      "flow": [
+        {
+          "k": "do",
+          "s": [
+            30,
+            42
+          ]
+        }
+      ]
+    },
+    {
+      "id": "f:_ZN6shapes6Canvas8setLabelESt10shared_ptrINS_5LabelEE",
+      "name": "setLabel",
+      "qname": "shapes::Canvas::setLabel",
+      "kind": "method",
+      "parent": "c:shapes::Canvas",
+      "access": "public",
+      "loc": {
+        "file": "fixture.cpp",
+        "line": 38,
+        "endLine": 38
+      },
+      "def": {
+        "file": "fixture.cpp",
+        "line": 38,
+        "endLine": 38
+      },
+      "sig": "void (std::shared_ptr\u003cLabel\u003e)",
+      "params": [
+        {
+          "name": "label",
+          "type": "std::shared_ptr\u003cLabel\u003e"
+        }
+      ],
+      "metrics": {
+        "complexity": 1,
+        "depth": 0
+      },
+      "flow": [
+        {
+          "k": "do",
+          "s": [
+            50,
+            75
+          ]
+        }
+      ]
+    },
+    {
+      "id": "v:shapes::Canvas::shapes_",
+      "name": "shapes_",
+      "qname": "shapes::Canvas::shapes_",
+      "kind": "field",
+      "parent": "c:shapes::Canvas",
+      "access": "private",
+      "loc": {
+        "file": "fixture.cpp",
+        "line": 48,
+        "endLine": 48
+      },
+      "sig": "std::vector\u003cstd::unique_ptr\u003cShape\u003e\u003e"
+    },
+    {
+      "id": "v:shapes::Canvas::title_",
+      "name": "title_",
+      "qname": "shapes::Canvas::title_",
+      "kind": "field",
+      "parent": "c:shapes::Canvas",
+      "access": "private",
+      "loc": {
+        "file": "fixture.cpp",
+        "line": 52,
+        "endLine": 52
+      },
+      "sig": "Label"
+    },
+    {
+      "id": "f:_ZNK6shapes6Canvas5totalEv",
+      "name": "total",
+      "qname": "shapes::Canvas::total",
+      "kind": "method",
+      "parent": "c:shapes::Canvas",
+      "access": "public",
+      "loc": {
+        "file": "fixture.cpp",
+        "line": 41,
+        "endLine": 45
+      },
+      "def": {
+        "file": "fixture.cpp",
+        "line": 41,
+        "endLine": 45
+      },
+      "sig": "double () const",
+      "attrs": {
+        "const": true
+      },
+      "metrics": {
+        "complexity": 2,
+        "depth": 1
+      },
+      "flow": [
+        {
+          "k": "do",
+          "s": [
+            35,
+            50
+          ]
+        },
+        {
+          "k": "range",
+          "s": [
+            59,
+            89
+          ],
+          "body": [
+            {
+              "k": "do",
+              "s": [
+                89,
+                105
+              ]
+            }
+          ]
+        },
+        {
+          "k": "return",
+          "s": [
+            115,
+            125
+          ]
+        }
+      ]
+    },
+    {
+      "id": "v:shapes::Canvas::watched_",
+      "name": "watched_",
+      "qname": "shapes::Canvas::watched_",
+      "kind": "field",
+      "parent": "c:shapes::Canvas",
+      "access": "private",
+      "loc": {
+        "file": "fixture.cpp",
+        "line": 50,
+        "endLine": 50
+      },
+      "sig": "Circle *"
+    },
+    {
+      "id": "c:shapes::Circle",
+      "name": "Circle",
+      "qname": "shapes::Circle",
+      "kind": "class",
+      "parent": "c:shapes",
+      "loc": {
+        "file": "fixture.cpp",
+        "line": 16,
+        "endLine": 24
+      }
+    },
+    {
+      "id": "f:_ZN6shapes6CircleC1Ed",
+      "name": "Circle",
+      "qname": "shapes::Circle::Circle",
+      "kind": "constructor",
+      "parent": "c:shapes::Circle",
+      "access": "public",
+      "loc": {
+        "file": "fixture.cpp",
+        "line": 18,
+        "endLine": 18
+      },
+      "def": {
+        "file": "fixture.cpp",
+        "line": 18,
+        "endLine": 18
+      },
+      "sig": "void (double)",
+      "params": [
+        {
+          "name": "r",
+          "type": "double"
+        }
+      ],
+      "metrics": {
+        "complexity": 1,
+        "depth": 0
+      }
+    },
+    {
+      "id": "f:_ZNK6shapes6Circle4areaEv",
+      "name": "area",
+      "qname": "shapes::Circle::area",
+      "kind": "method",
+      "parent": "c:shapes::Circle",
+      "access": "public",
+      "loc": {
+        "file": "fixture.cpp",
+        "line": 19,
+        "endLine": 19
+      },
+      "def": {
+        "file": "fixture.cpp",
+        "line": 19,
+        "endLine": 19
+      },
+      "sig": "double () const",
+      "attrs": {
+        "const": true
+      },
+      "metrics": {
+        "complexity": 1,
+        "depth": 0
+      },
+      "flow": [
+        {
+          "k": "return",
+          "s": [
+            35,
+            69
+          ]
+        }
+      ]
+    },
+    {
+      "id": "f:_ZN6shapes6Circle4growEd",
+      "name": "grow",
+      "qname": "shapes::Circle::grow",
+      "kind": "method",
+      "parent": "c:shapes::Circle",
+      "access": "public",
+      "loc": {
+        "file": "fixture.cpp",
+        "line": 20,
+        "endLine": 20
+      },
+      "def": {
+        "file": "fixture.cpp",
+        "line": 20,
+        "endLine": 20
+      },
+      "sig": "void (double)",
+      "params": [
+        {
+          "name": "by",
+          "type": "double"
+        }
+      ],
+      "metrics": {
+        "complexity": 1,
+        "depth": 0
+      },
+      "flow": [
+        {
+          "k": "do",
+          "s": [
+            27,
+            40
+          ]
+        }
+      ]
+    },
+    {
+      "id": "v:shapes::Circle::radius_",
+      "name": "radius_",
+      "qname": "shapes::Circle::radius_",
+      "kind": "field",
+      "parent": "c:shapes::Circle",
+      "access": "private",
+      "loc": {
+        "file": "fixture.cpp",
+        "line": 23,
+        "endLine": 23
+      },
+      "sig": "double"
+    },
+    {
+      "id": "c:shapes::Label",
+      "name": "Label",
+      "qname": "shapes::Label",
+      "kind": "class",
+      "parent": "c:shapes",
+      "loc": {
+        "file": "fixture.cpp",
+        "line": 26,
+        "endLine": 33
+      }
+    },
+    {
+      "id": "f:_ZN6shapes5LabelC1ENSt7__cxx1112basic_stringIcSt11char_traitsIcESaIcEEE",
+      "name": "Label",
+      "qname": "shapes::Label::Label",
+      "kind": "constructor",
+      "parent": "c:shapes::Label",
+      "access": "public",
+      "loc": {
+        "file": "fixture.cpp",
+        "line": 28,
+        "endLine": 28
+      },
+      "def": {
+        "file": "fixture.cpp",
+        "line": 28,
+        "endLine": 28
+      },
+      "sig": "void (std::string)",
+      "params": [
+        {
+          "name": "text",
+          "type": "std::string"
+        }
+      ],
+      "metrics": {
+        "complexity": 1,
+        "depth": 0
+      }
+    },
+    {
+      "id": "f:_ZNK6shapes5Label4textB5cxx11Ev",
+      "name": "text",
+      "qname": "shapes::Label::text",
+      "kind": "method",
+      "parent": "c:shapes::Label",
+      "access": "public",
+      "loc": {
+        "file": "fixture.cpp",
+        "line": 29,
+        "endLine": 29
+      },
+      "def": {
+        "file": "fixture.cpp",
+        "line": 29,
+        "endLine": 29
+      },
+      "sig": "const std::string \u0026() const",
+      "attrs": {
+        "const": true
+      },
+      "metrics": {
+        "complexity": 1,
+        "depth": 0
+      },
+      "flow": [
+        {
+          "k": "return",
+          "s": [
+            38,
+            50
+          ]
+        }
+      ]
+    },
+    {
+      "id": "v:shapes::Label::text_",
+      "name": "text_",
+      "qname": "shapes::Label::text_",
+      "kind": "field",
+      "parent": "c:shapes::Label",
+      "access": "private",
+      "loc": {
+        "file": "fixture.cpp",
+        "line": 32,
+        "endLine": 32
+      },
+      "sig": "std::string"
+    },
+    {
+      "id": "c:shapes::Shape",
+      "name": "Shape",
+      "qname": "shapes::Shape",
+      "kind": "class",
+      "parent": "c:shapes",
+      "loc": {
+        "file": "fixture.cpp",
+        "line": 10,
+        "endLine": 14
+      },
+      "doc": {
+        "brief": "Anything that can report an area."
+      },
+      "attrs": {
+        "abstract": true
+      }
+    },
+    {
+      "id": "f:_ZNK6shapes5Shape4areaEv",
+      "name": "area",
+      "qname": "shapes::Shape::area",
+      "kind": "method",
+      "parent": "c:shapes::Shape",
+      "access": "public",
+      "loc": {
+        "file": "fixture.cpp",
+        "line": 13,
+        "endLine": 13
+      },
+      "sig": "double () const",
+      "attrs": {
+        "const": true,
+        "pure": true,
+        "virtual": true
+      }
+    },
+    {
+      "id": "f:_ZN6shapes5ShapeD1Ev",
+      "name": "~Shape",
+      "qname": "shapes::Shape::~Shape",
+      "kind": "destructor",
+      "parent": "c:shapes::Shape",
+      "access": "public",
+      "loc": {
+        "file": "fixture.cpp",
+        "line": 12,
+        "endLine": 12
+      },
+      "def": {
+        "file": "fixture.cpp",
+        "line": 12,
+        "endLine": 12
+      },
+      "sig": "void () noexcept",
+      "attrs": {
+        "constexpr": true,
+        "virtual": true
+      },
+      "metrics": {
+        "complexity": 1,
+        "depth": 0
+      }
+    },
+    {
+      "id": "f:_ZN6shapes4demoEv",
+      "name": "demo",
+      "qname": "shapes::demo",
+      "kind": "function",
+      "parent": "c:shapes",
+      "loc": {
+        "file": "fixture.cpp",
+        "line": 103,
+        "endLine": 110
+      },
+      "def": {
+        "file": "fixture.cpp",
+        "line": 103,
+        "endLine": 110
+      },
+      "sig": "double ()",
+      "metrics": {
+        "complexity": 1,
+        "depth": 0
+      },
+      "flow": [
+        {
+          "k": "do",
+          "s": [
+            20,
+            129
+          ]
+        },
+        {
+          "k": "return",
+          "s": [
+            135,
+            184
+          ]
+        }
+      ]
+    },
+    {
+      "id": "f:_ZN6shapes12generatedOneEv",
+      "name": "generatedOne",
+      "qname": "shapes::generatedOne",
+      "kind": "function",
+      "parent": "c:shapes",
+      "loc": {
+        "file": "fixture.cpp",
+        "line": 101,
+        "endLine": 101
+      },
+      "def": {
+        "file": "fixture.cpp",
+        "line": 101,
+        "endLine": 101
+      },
+      "sig": "int ()",
+      "tags": [
+        "generated"
+      ],
+      "metrics": {
+        "complexity": 1,
+        "depth": 0
+      },
+      "flow": [
+        {
+          "k": "do",
+          "s": [
+            0,
+            28
+          ]
+        }
+      ]
+    },
+    {
+      "id": "f:_ZN6shapes10makeCircleEd",
+      "name": "makeCircle",
+      "qname": "shapes::makeCircle",
+      "kind": "function",
+      "parent": "c:shapes",
+      "loc": {
+        "file": "fixture.cpp",
+        "line": 60,
+        "endLine": 63
+      },
+      "def": {
+        "file": "fixture.cpp",
+        "line": 60,
+        "endLine": 63
+      },
+      "sig": "std::unique_ptr\u003cShape\u003e (double)",
+      "params": [
+        {
+          "name": "r",
+          "type": "double"
+        }
+      ],
+      "metrics": {
+        "complexity": 1,
+        "depth": 0
+      },
+      "flow": [
+        {
+          "k": "do",
+          "s": [
+            50,
+            56
+          ]
+        },
+        {
+          "k": "return",
+          "s": [
+            62,
+            96
+          ]
+        }
+      ]
+    },
+    {
+      "id": "f:_ZN6shapes6renderERNS_6CanvasENS_5LabelE",
+      "name": "render",
+      "qname": "shapes::render",
+      "kind": "function",
+      "parent": "c:shapes",
+      "loc": {
+        "file": "fixture.cpp",
+        "line": 82,
+        "endLine": 85
+      },
+      "def": {
+        "file": "fixture.cpp",
+        "line": 82,
+        "endLine": 85
+      },
+      "doc": {
+        "brief": "Draws a canvas with its label and reports the area covered.",
+        "details": "Adds a unit circle first, so the result is never zero:\n\n```\ndouble a = render(canvas, Label{\"x\"});\n```",
+        "params": [
+          {
+            "name": "canvas",
+            "text": "The canvas to draw on.",
+            "dir": "in,out"
+          },
+          {
+            "name": "label",
+            "text": "The caption, copied."
+          }
+        ],
+        "returns": "The total area, plus the label's length.",
+        "throws": [
+          {
+            "type": "std::bad_alloc",
+            "text": "When the circle cannot be made."
+          }
+        ],
+        "notes": [
+          {
+            "kind": "note",
+            "text": "Counts every call in `counter`."
+          }
+        ],
+        "internal": "The circle is made fresh each time; caching it would save an allocation."
+      },
+      "sig": "double (Canvas \u0026, Label)",
+      "params": [
+        {
+          "name": "canvas",
+          "type": "Canvas \u0026"
+        },
+        {
+          "name": "label",
+          "type": "Label"
+        }
+      ],
+      "metrics": {
+        "complexity": 1,
+        "depth": 0
+      },
+      "flow": [
+        {
+          "k": "do",
+          "s": [
+            49,
+            76
+          ]
+        },
+        {
+          "k": "return",
+          "s": [
+            82,
+            156
+          ]
+        }
+      ]
+    },
+    {
+      "id": "t:shapes::twice|T (T)",
+      "name": "twice",
+      "qname": "shapes::twice",
+      "kind": "function-template",
+      "parent": "c:shapes",
+      "loc": {
+        "file": "fixture.cpp",
+        "line": 94,
+        "endLine": 96
+      },
+      "def": {
+        "file": "fixture.cpp",
+        "line": 94,
+        "endLine": 96
+      },
+      "doc": {
+        "brief": "Doubles a value.",
+        "params": [
+          {
+            "name": "value",
+            "text": "The value."
+          }
+        ],
+        "tparams": [
+          {
+            "name": "T",
+            "text": "Anything with a `+`."
+          }
+        ],
+        "returns": "`value` + `value`."
+      },
+      "sig": "T (T)",
+      "params": [
+        {
+          "name": "value",
+          "type": "T"
+        }
+      ],
+      "attrs": {
+        "template": true
+      },
+      "metrics": {
+        "complexity": 1,
+        "depth": 0
+      },
+      "flow": [
+        {
+          "k": "return",
+          "s": [
+            23,
+            43
+          ]
+        }
+      ]
+    }
+  ],
+  "relations": [
+    {
+      "kind": "inherits",
+      "from": "c:shapes::Circle",
+      "to": "c:shapes::Shape",
+      "weight": 1,
+      "certainty": "exact",
+      "detail": {
+        "access": "public"
+      },
+      "sites": [
+        {
+          "file": "fixture.cpp",
+          "line": 16
+        }
+      ]
+    },
+    {
+      "kind": "creates",
+      "from": "f:_ZN6shapes10makeCircleEd",
+      "to": "c:shapes::Circle",
+      "weight": 1,
+      "certainty": "exact",
+      "detail": {
+        "via": "make_unique"
+      },
+      "sites": [
+        {
+          "file": "fixture.cpp",
+          "line": 62
+        }
+      ]
+    },
+    {
+      "kind": "transfers",
+      "from": "f:_ZN6shapes10makeCircleEd",
+      "to": "c:shapes::Shape",
+      "weight": 1,
+      "certainty": "exact",
+      "detail": {
+        "kind": "unique",
+        "via": "return"
+      },
+      "sites": [
+        {
+          "file": "fixture.cpp",
+          "line": 60
+        }
+      ]
+    },
+    {
+      "kind": "uses-type",
+      "from": "f:_ZN6shapes10makeCircleEd",
+      "to": "c:shapes::Shape",
+      "weight": 1,
+      "certainty": "exact",
+      "detail": {
+        "role": "return"
+      },
+      "sites": [
+        {
+          "file": "fixture.cpp",
+          "line": 60
+        }
+      ]
+    },
+    {
+      "kind": "calls",
+      "from": "f:_ZN6shapes10makeCircleEd",
+      "to": "f:_ZN6shapes12_GLOBAL__N_14bumpEv",
+      "weight": 1,
+      "certainty": "exact",
+      "sites": [
+        {
+          "file": "fixture.cpp",
+          "line": 61
+        }
+      ]
+    },
+    {
+      "kind": "reads",
+      "from": "f:_ZN6shapes12_GLOBAL__N_14bumpEv",
+      "to": "v:shapes::(anonymous)::counter",
+      "weight": 1,
+      "certainty": "exact",
+      "sites": [
+        {
+          "file": "fixture.cpp",
+          "line": 57
+        }
+      ]
+    },
+    {
+      "kind": "writes",
+      "from": "f:_ZN6shapes12_GLOBAL__N_14bumpEv",
+      "to": "v:shapes::(anonymous)::counter",
+      "weight": 1,
+      "certainty": "exact",
+      "sites": [
+        {
+          "file": "fixture.cpp",
+          "line": 57
+        }
+      ]
+    },
+    {
+      "kind": "creates",
+      "from": "f:_ZN6shapes4demoEv",
+      "to": "c:shapes::Canvas",
+      "weight": 1,
+      "certainty": "exact",
+      "detail": {
+        "via": "value"
+      },
+      "sites": [
+        {
+          "file": "fixture.cpp",
+          "line": 104
+        }
+      ]
+    },
+    {
+      "kind": "uses-type",
+      "from": "f:_ZN6shapes4demoEv",
+      "to": "c:shapes::Canvas",
+      "weight": 1,
+      "certainty": "exact",
+      "detail": {
+        "role": "local"
+      },
+      "sites": [
+        {
+          "file": "fixture.cpp",
+          "line": 104
+        }
+      ]
+    },
+    {
+      "kind": "creates",
+      "from": "f:_ZN6shapes4demoEv",
+      "to": "c:shapes::Circle",
+      "weight": 1,
+      "certainty": "exact",
+      "detail": {
+        "via": "new"
+      },
+      "sites": [
+        {
+          "file": "fixture.cpp",
+          "line": 105
+        }
+      ]
+    },
+    {
+      "kind": "uses-type",
+      "from": "f:_ZN6shapes4demoEv",
+      "to": "c:shapes::Circle",
+      "weight": 1,
+      "certainty": "exact",
+      "detail": {
+        "role": "local"
+      },
+      "sites": [
+        {
+          "file": "fixture.cpp",
+          "line": 105
+        }
+      ]
+    },
+    {
+      "kind": "creates",
+      "from": "f:_ZN6shapes4demoEv",
+      "to": "c:shapes::Label",
+      "weight": 1,
+      "certainty": "exact",
+      "detail": {
+        "via": "value"
+      },
+      "sites": [
+        {
+          "file": "fixture.cpp",
+          "line": 109
+        }
+      ]
+    },
+    {
+      "kind": "calls",
+      "from": "f:_ZN6shapes4demoEv",
+      "to": "f:_ZN6shapes6Canvas7observeEPNS_6CircleE",
+      "weight": 1,
+      "certainty": "exact",
+      "sites": [
+        {
+          "file": "fixture.cpp",
+          "line": 107
+        }
+      ]
+    },
+    {
+      "kind": "calls",
+      "from": "f:_ZN6shapes4demoEv",
+      "to": "f:_ZN6shapes6Circle4growEd",
+      "weight": 1,
+      "certainty": "exact",
+      "sites": [
+        {
+          "file": "fixture.cpp",
+          "line": 106
+        }
+      ]
+    },
+    {
+      "kind": "calls",
+      "from": "f:_ZN6shapes4demoEv",
+      "to": "f:_ZN6shapes6renderERNS_6CanvasENS_5LabelE",
+      "weight": 1,
+      "certainty": "exact",
+      "sites": [
+        {
+          "file": "fixture.cpp",
+          "line": 109
+        }
+      ]
+    },
+    {
+      "kind": "calls",
+      "from": "f:_ZN6shapes4demoEv",
+      "to": "t:shapes::twice|T (T)",
+      "weight": 1,
+      "certainty": "exact",
+      "sites": [
+        {
+          "file": "fixture.cpp",
+          "line": 109
+        }
+      ]
+    },
+    {
+      "kind": "writes",
+      "from": "f:_ZN6shapes5LabelC1ENSt7__cxx1112basic_stringIcSt11char_traitsIcESaIcEEE",
+      "to": "v:shapes::Label::text_",
+      "weight": 1,
+      "certainty": "exact",
+      "sites": [
+        {
+          "file": "fixture.cpp",
+          "line": 28
+        }
+      ]
+    },
+    {
+      "kind": "transfers",
+      "from": "f:_ZN6shapes6Canvas3addESt10unique_ptrINS_5ShapeESt14default_deleteIS2_EE",
+      "to": "c:shapes::Shape",
+      "weight": 1,
+      "certainty": "exact",
+      "detail": {
+        "kind": "unique",
+        "via": "param-value"
+      },
+      "sites": [
+        {
+          "file": "fixture.cpp",
+          "line": 37
+        }
+      ]
+    },
+    {
+      "kind": "uses-type",
+      "from": "f:_ZN6shapes6Canvas3addESt10unique_ptrINS_5ShapeESt14default_deleteIS2_EE",
+      "to": "c:shapes::Shape",
+      "weight": 1,
+      "certainty": "exact",
+      "detail": {
+        "role": "param"
+      },
+      "sites": [
+        {
+          "file": "fixture.cpp",
+          "line": 37
+        }
+      ]
+    },
+    {
+      "kind": "reads",
+      "from": "f:_ZN6shapes6Canvas3addESt10unique_ptrINS_5ShapeESt14default_deleteIS2_EE",
+      "to": "v:shapes::Canvas::shapes_",
+      "weight": 1,
+      "certainty": "exact",
+      "sites": [
+        {
+          "file": "fixture.cpp",
+          "line": 37
+        }
+      ]
+    },
+    {
+      "kind": "writes",
+      "from": "f:_ZN6shapes6Canvas3addESt10unique_ptrINS_5ShapeESt14default_deleteIS2_EE",
+      "to": "v:shapes::Canvas::shapes_",
+      "weight": 1,
+      "certainty": "possible",
+      "detail": {
+        "via": "call"
+      },
+      "sites": [
+        {
+          "file": "fixture.cpp",
+          "line": 37
+        }
+      ]
+    },
+    {
+      "kind": "borrows",
+      "from": "f:_ZN6shapes6Canvas4bindERNS_5ShapeE",
+      "to": "c:shapes::Shape",
+      "weight": 1,
+      "certainty": "exact",
+      "detail": {
+        "mode": "reference",
+        "role": "param"
+      },
+      "sites": [
+        {
+          "file": "fixture.cpp",
+          "line": 40
+        }
+      ]
+    },
+    {
+      "kind": "uses-type",
+      "from": "f:_ZN6shapes6Canvas4bindERNS_5ShapeE",
+      "to": "c:shapes::Shape",
+      "weight": 1,
+      "certainty": "exact",
+      "detail": {
+        "role": "param"
+      },
+      "sites": [
+        {
+          "file": "fixture.cpp",
+          "line": 40
+        }
+      ]
+    },
+    {
+      "kind": "writes",
+      "from": "f:_ZN6shapes6Canvas4bindERNS_5ShapeE",
+      "to": "v:shapes::Canvas::bound_",
+      "weight": 1,
+      "certainty": "exact",
+      "sites": [
+        {
+          "file": "fixture.cpp",
+          "line": 40
+        }
+      ]
+    },
+    {
+      "kind": "borrows",
+      "from": "f:_ZN6shapes6Canvas7observeEPNS_6CircleE",
+      "to": "c:shapes::Circle",
+      "weight": 1,
+      "certainty": "possible",
+      "detail": {
+        "mode": "pointer",
+        "role": "param"
+      },
+      "sites": [
+        {
+          "file": "fixture.cpp",
+          "line": 39
+        }
+      ]
+    },
+    {
+      "kind": "uses-type",
+      "from": "f:_ZN6shapes6Canvas7observeEPNS_6CircleE",
+      "to": "c:shapes::Circle",
+      "weight": 1,
+      "certainty": "exact",
+      "detail": {
+        "role": "param"
+      },
+      "sites": [
+        {
+          "file": "fixture.cpp",
+          "line": 39
+        }
+      ]
+    },
+    {
+      "kind": "writes",
+      "from": "f:_ZN6shapes6Canvas7observeEPNS_6CircleE",
+      "to": "v:shapes::Canvas::watched_",
+      "weight": 1,
+      "certainty": "exact",
+      "sites": [
+        {
+          "file": "fixture.cpp",
+          "line": 39
+        }
+      ]
+    },
+    {
+      "kind": "transfers",
+      "from": "f:_ZN6shapes6Canvas8setLabelESt10shared_ptrINS_5LabelEE",
+      "to": "c:shapes::Label",
+      "weight": 1,
+      "certainty": "exact",
+      "detail": {
+        "kind": "shared",
+        "via": "param-value"
+      },
+      "sites": [
+        {
+          "file": "fixture.cpp",
+          "line": 38
+        }
+      ]
+    },
+    {
+      "kind": "uses-type",
+      "from": "f:_ZN6shapes6Canvas8setLabelESt10shared_ptrINS_5LabelEE",
+      "to": "c:shapes::Label",
+      "weight": 1,
+      "certainty": "exact",
+      "detail": {
+        "role": "param"
+      },
+      "sites": [
+        {
+          "file": "fixture.cpp",
+          "line": 38
+        }
+      ]
+    },
+    {
+      "kind": "writes",
+      "from": "f:_ZN6shapes6Canvas8setLabelESt10shared_ptrINS_5LabelEE",
+      "to": "v:shapes::Canvas::label_",
+      "weight": 1,
+      "certainty": "exact",
+      "sites": [
+        {
+          "file": "fixture.cpp",
+          "line": 38
+        }
+      ]
+    },
+    {
+      "kind": "reads",
+      "from": "f:_ZN6shapes6Circle4growEd",
+      "to": "v:shapes::Circle::radius_",
+      "weight": 1,
+      "certainty": "exact",
+      "sites": [
+        {
+          "file": "fixture.cpp",
+          "line": 20
+        }
+      ]
+    },
+    {
+      "kind": "writes",
+      "from": "f:_ZN6shapes6Circle4growEd",
+      "to": "v:shapes::Circle::radius_",
+      "weight": 1,
+      "certainty": "exact",
+      "sites": [
+        {
+          "file": "fixture.cpp",
+          "line": 20
+        }
+      ]
+    },
+    {
+      "kind": "writes",
+      "from": "f:_ZN6shapes6CircleC1Ed",
+      "to": "v:shapes::Circle::radius_",
+      "weight": 1,
+      "certainty": "exact",
+      "sites": [
+        {
+          "file": "fixture.cpp",
+          "line": 18
+        }
+      ]
+    },
+    {
+      "kind": "borrows",
+      "from": "f:_ZN6shapes6renderERNS_6CanvasENS_5LabelE",
+      "to": "c:shapes::Canvas",
+      "weight": 1,
+      "certainty": "exact",
+      "detail": {
+        "mode": "reference",
+        "role": "param"
+      },
+      "sites": [
+        {
+          "file": "fixture.cpp",
+          "line": 82
+        }
+      ]
+    },
+    {
+      "kind": "uses-type",
+      "from": "f:_ZN6shapes6renderERNS_6CanvasENS_5LabelE",
+      "to": "c:shapes::Canvas",
+      "weight": 1,
+      "certainty": "exact",
+      "detail": {
+        "role": "param"
+      },
+      "sites": [
+        {
+          "file": "fixture.cpp",
+          "line": 82
+        }
+      ]
+    },
+    {
+      "kind": "transfers",
+      "from": "f:_ZN6shapes6renderERNS_6CanvasENS_5LabelE",
+      "to": "c:shapes::Label",
+      "weight": 1,
+      "certainty": "exact",
+      "detail": {
+        "kind": "value",
+        "via": "param-value"
+      },
+      "sites": [
+        {
+          "file": "fixture.cpp",
+          "line": 82
+        }
+      ]
+    },
+    {
+      "kind": "uses-type",
+      "from": "f:_ZN6shapes6renderERNS_6CanvasENS_5LabelE",
+      "to": "c:shapes::Label",
+      "weight": 1,
+      "certainty": "exact",
+      "detail": {
+        "role": "param"
+      },
+      "sites": [
+        {
+          "file": "fixture.cpp",
+          "line": 82
+        }
+      ]
+    },
+    {
+      "kind": "calls",
+      "from": "f:_ZN6shapes6renderERNS_6CanvasENS_5LabelE",
+      "to": "f:_ZN6shapes10makeCircleEd",
+      "weight": 1,
+      "certainty": "exact",
+      "sites": [
+        {
+          "file": "fixture.cpp",
+          "line": 83
+        }
+      ]
+    },
+    {
+      "kind": "calls",
+      "from": "f:_ZN6shapes6renderERNS_6CanvasENS_5LabelE",
+      "to": "f:_ZN6shapes6Canvas3addESt10unique_ptrINS_5ShapeESt14default_deleteIS2_EE",
+      "weight": 1,
+      "certainty": "exact",
+      "sites": [
+        {
+          "file": "fixture.cpp",
+          "line": 83
+        }
+      ]
+    },
+    {
+      "kind": "calls",
+      "from": "f:_ZN6shapes6renderERNS_6CanvasENS_5LabelE",
+      "to": "f:_ZNK6shapes5Label4textB5cxx11Ev",
+      "weight": 1,
+      "certainty": "exact",
+      "sites": [
+        {
+          "file": "fixture.cpp",
+          "line": 84
+        }
+      ]
+    },
+    {
+      "kind": "calls",
+      "from": "f:_ZN6shapes6renderERNS_6CanvasENS_5LabelE",
+      "to": "f:_ZNK6shapes6Canvas5totalEv",
+      "weight": 1,
+      "certainty": "exact",
+      "sites": [
+        {
+          "file": "fixture.cpp",
+          "line": 84
+        }
+      ]
+    },
+    {
+      "kind": "reads",
+      "from": "f:_ZN6shapes6renderERNS_6CanvasENS_5LabelE",
+      "to": "v:shapes::(anonymous)::counter",
+      "weight": 1,
+      "certainty": "exact",
+      "sites": [
+        {
+          "file": "fixture.cpp",
+          "line": 84
+        }
+      ]
+    },
+    {
+      "kind": "reads",
+      "from": "f:_ZNK6shapes5Label4textB5cxx11Ev",
+      "to": "v:shapes::Label::text_",
+      "weight": 1,
+      "certainty": "exact",
+      "sites": [
+        {
+          "file": "fixture.cpp",
+          "line": 29
+        }
+      ]
+    },
+    {
+      "kind": "uses-type",
+      "from": "f:_ZNK6shapes6Canvas5totalEv",
+      "to": "c:shapes::Shape",
+      "weight": 3,
+      "certainty": "exact",
+      "detail": {
+        "role": "local"
+      },
+      "sites": [
+        {
+          "file": "fixture.cpp",
+          "line": 43
+        },
+        {
+          "file": "fixture.cpp",
+          "line": 43
+        },
+        {
+          "file": "fixture.cpp",
+          "line": 43
+        }
+      ]
+    },
+    {
+      "kind": "calls",
+      "from": "f:_ZNK6shapes6Canvas5totalEv",
+      "to": "f:_ZNK6shapes5Shape4areaEv",
+      "weight": 1,
+      "certainty": "exact",
+      "sites": [
+        {
+          "file": "fixture.cpp",
+          "line": 43
+        }
+      ]
+    },
+    {
+      "kind": "calls",
+      "from": "f:_ZNK6shapes6Canvas5totalEv",
+      "to": "f:_ZNK6shapes6Circle4areaEv",
+      "weight": 1,
+      "certainty": "possible",
+      "detail": {
+        "via": "override"
+      },
+      "sites": [
+        {
+          "file": "fixture.cpp",
+          "line": 43
+        }
+      ]
+    },
+    {
+      "kind": "reads",
+      "from": "f:_ZNK6shapes6Canvas5totalEv",
+      "to": "v:shapes::Canvas::shapes_",
+      "weight": 1,
+      "certainty": "exact",
+      "sites": [
+        {
+          "file": "fixture.cpp",
+          "line": 43
+        }
+      ]
+    },
+    {
+      "kind": "reads",
+      "from": "f:_ZNK6shapes6Circle4areaEv",
+      "to": "v:shapes::Circle::radius_",
+      "weight": 2,
+      "certainty": "exact",
+      "sites": [
+        {
+          "file": "fixture.cpp",
+          "line": 19
+        },
+        {
+          "file": "fixture.cpp",
+          "line": 19
+        }
+      ]
+    },
+    {
+      "kind": "borrows",
+      "from": "v:shapes::Canvas::bound_",
+      "to": "c:shapes::Shape",
+      "weight": 1,
+      "certainty": "possible",
+      "detail": {
+        "mode": "pointer"
+      },
+      "sites": [
+        {
+          "file": "fixture.cpp",
+          "line": 51
+        }
+      ]
+    },
+    {
+      "kind": "owns",
+      "from": "v:shapes::Canvas::label_",
+      "to": "c:shapes::Label",
+      "weight": 1,
+      "certainty": "exact",
+      "detail": {
+        "mode": "shared"
+      },
+      "sites": [
+        {
+          "file": "fixture.cpp",
+          "line": 49
+        }
+      ]
+    },
+    {
+      "kind": "owns",
+      "from": "v:shapes::Canvas::shapes_",
+      "to": "c:shapes::Shape",
+      "weight": 1,
+      "certainty": "exact",
+      "detail": {
+        "container": "std::vector",
+        "mode": "unique"
+      },
+      "sites": [
+        {
+          "file": "fixture.cpp",
+          "line": 48
+        }
+      ]
+    },
+    {
+      "kind": "owns",
+      "from": "v:shapes::Canvas::title_",
+      "to": "c:shapes::Label",
+      "weight": 1,
+      "certainty": "exact",
+      "detail": {
+        "mode": "value"
+      },
+      "sites": [
+        {
+          "file": "fixture.cpp",
+          "line": 52
+        }
+      ]
+    },
+    {
+      "kind": "borrows",
+      "from": "v:shapes::Canvas::watched_",
+      "to": "c:shapes::Circle",
+      "weight": 1,
+      "certainty": "possible",
+      "detail": {
+        "mode": "pointer"
+      },
+      "sites": [
+        {
+          "file": "fixture.cpp",
+          "line": 50
+        }
+      ]
+    }
+  ],
+  "inputs": {
+    "fingerprint": "sha256:be5d5090f2095e67dd0157d172ec08606baacff55294ccdea8256a807df5d62a",
+    "toolchain": "clang version 23.1.7",
+    "units": {
+      "fixture.cpp": "2027feb70e619b79"
+    },
+    "files": {
+      "fixture.cpp": "d4dbbd3da0bf4cf14a766412c65c3aae7008ce5d"
+    }
+  }
+}

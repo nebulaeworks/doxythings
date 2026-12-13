@@ -1,0 +1,140 @@
+/**
+ * @file
+ * Recipe rules.
+ */
+#include "./entity.js"
+#include "../vendor/cytoscape.js"
+namespace model {
+/**
+ * A recipe rule.
+ *
+ * Subclasses decide what they do to a view.
+ */
+class Rule : public EventTarget {
+/** How many rules were created. */
+public: static any count;
+
+/**
+   * The rule's name.
+   *
+   */
+private: string _name;
+
+/**
+   * Cache of matched ids.
+   *
+   */
+private: Map<string, Set<string>> _cache;
+
+/**
+   * Called when the rule changes.
+   *
+   * @param entity The entity that changed.
+   * @return True if handled.
+   */
+public: boolean onChange(Entity entity);
+
+/**
+   * Create a rule.
+   *
+   * @param name The rule's name.
+   * @param weight How heavy it is.
+   * @param tags Labels for the rule.
+   */
+public: Rule(string name, number weight = 1, string... tags);
+
+
+
+
+
+/**
+   * The rule's name.
+   *
+   * @return The name.
+   */
+public: string name();
+
+
+
+/**
+   * Rename the rule.
+   *
+   * @param value The new name.
+   */
+public: void name(string value);
+
+
+
+/**
+   * Apply the rule.
+   *
+   * @param ids The ids to consider.
+   * @param entities All entities by id.
+   * @return The ids it keeps.
+   */
+public: Promise<Set<string>> apply(Array<string> ids, Union<Object<string, Entity>, null> entities);
+
+
+
+/**
+   * Does it match?
+   *
+   * @param e The entity.
+   * @return True if so.
+   */
+private: boolean _matches(Entity e);
+
+
+
+/**
+   * Make a default rule.
+   *
+   * @return The rule.
+   */
+public: static Rule create();
+
+
+};
+
+/**
+ * Exclude entities.
+ */
+class ExcludeRule : public Rule {
+/**
+   * Create it.
+   *
+   * @param pattern What to exclude.
+   */
+public: ExcludeRule(string pattern);
+
+
+
+};
+
+/**
+ * The default weight.
+ *
+ */
+const number DEFAULT_WEIGHT;
+
+/**
+ * Add two numbers.
+ *
+ * @param a First.
+ * @param b Second.
+ * @return The sum.
+ */
+number add(number a, number b);
+
+
+
+/**
+ * Load rules.
+ *
+ * @param url Where from.
+ * @return The rules.
+ */
+Promise<Array<Rule>> load(string url); }
+
+
+

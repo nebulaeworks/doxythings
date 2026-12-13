@@ -1,0 +1,25 @@
+TN:smoke
+SF:/build/fixture/testdata/explorer/cpp/fixture.cpp
+FN:18,shapes::Circle::Circle(double)
+FN:19,shapes::Circle::area() const
+FN:20,shapes::Circle::grow(double)
+FN:41,shapes::Canvas::total() const
+FN:60,shapes::makeCircle(double)
+FNDA:2,shapes::Circle::Circle(double)
+FNDA:3,shapes::Circle::area() const
+FNDA:0,shapes::Circle::grow(double)
+FNDA:1,shapes::Canvas::total() const
+FNDA:2,shapes::makeCircle(double)
+DA:18,2
+DA:19,3
+DA:20,0
+DA:41,1
+DA:42,1
+DA:43,4
+DA:44,1
+DA:60,2
+DA:61,2
+DA:62,2
+BRDA:43,0,0,3
+BRDA:43,0,1,1
+end_of_record

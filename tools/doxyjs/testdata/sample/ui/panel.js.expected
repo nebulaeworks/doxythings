@@ -1,0 +1,13 @@
+#include "../model/rule.js"
+namespace ui {
+/**
+ * A panel that lists rules.
+ */
+class Panel {
+/**
+   * Show the rules.
+   *
+   * @param rules What to show.
+   */
+public: void show(Array<Rule> rules);
+}; }

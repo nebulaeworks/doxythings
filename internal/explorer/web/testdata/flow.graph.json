@@ -1,0 +1,579 @@
+{
+  "format": "doxythings-graph",
+  "version": 1,
+  "generator": {
+    "name": "doxythings",
+    "version": "dev",
+    "source": "clang-ast"
+  },
+  "language": "c++",
+  "scopeSeparator": "::",
+  "entityKinds": {
+    "class": {
+      "class": "type",
+      "label": "Class"
+    },
+    "class-template": {
+      "class": "type",
+      "label": "Class template"
+    },
+    "constructor": {
+      "class": "callable",
+      "label": "Constructor"
+    },
+    "destructor": {
+      "class": "callable",
+      "label": "Destructor"
+    },
+    "enum": {
+      "class": "type",
+      "label": "Enum"
+    },
+    "field": {
+      "class": "variable",
+      "label": "Field"
+    },
+    "function": {
+      "class": "callable",
+      "label": "Function"
+    },
+    "function-template": {
+      "class": "callable",
+      "label": "Function template"
+    },
+    "method": {
+      "class": "callable",
+      "label": "Method"
+    },
+    "namespace": {
+      "class": "scope",
+      "label": "Namespace"
+    },
+    "struct": {
+      "class": "type",
+      "label": "Struct"
+    },
+    "union": {
+      "class": "type",
+      "label": "Union"
+    },
+    "variable": {
+      "class": "variable",
+      "label": "Variable"
+    }
+  },
+  "relationKinds": {
+    "borrows": {
+      "category": "ownership",
+      "label": "borrows",
+      "inverse": "borrowed by"
+    },
+    "calls": {
+      "category": "behaviour",
+      "label": "calls",
+      "inverse": "called by"
+    },
+    "creates": {
+      "category": "ownership",
+      "label": "creates",
+      "inverse": "created by"
+    },
+    "includes": {
+      "category": "structure",
+      "label": "includes",
+      "inverse": "included by"
+    },
+    "inherits": {
+      "category": "structure",
+      "label": "inherits",
+      "inverse": "inherited by"
+    },
+    "instantiates": {
+      "category": "structure",
+      "label": "instantiates",
+      "inverse": "instantiated by"
+    },
+    "owns": {
+      "category": "ownership",
+      "label": "owns",
+      "inverse": "owned by"
+    },
+    "reads": {
+      "category": "data",
+      "label": "reads",
+      "inverse": "read by"
+    },
+    "throws": {
+      "category": "behaviour",
+      "label": "throws",
+      "inverse": "thrown by"
+    },
+    "transfers": {
+      "category": "ownership",
+      "label": "transfers",
+      "inverse": "transferred by"
+    },
+    "uses-type": {
+      "category": "structure",
+      "label": "uses type",
+      "inverse": "type used by"
+    },
+    "writes": {
+      "category": "data",
+      "label": "writes",
+      "inverse": "written by"
+    }
+  },
+  "entities": [
+    {
+      "id": "c:flow",
+      "name": "flow",
+      "qname": "flow",
+      "kind": "namespace",
+      "loc": {
+        "file": "flow.cpp",
+        "line": 3,
+        "endLine": 57
+      }
+    },
+    {
+      "id": "f:_ZN4flow7checkedEi",
+      "name": "checked",
+      "qname": "flow::checked",
+      "kind": "function",
+      "parent": "c:flow",
+      "loc": {
+        "file": "flow.cpp",
+        "line": 63,
+        "endLine": 70
+      },
+      "def": {
+        "file": "flow.cpp",
+        "line": 63,
+        "endLine": 70
+      },
+      "sig": "int (int)",
+      "params": [
+        {
+          "name": "x",
+          "type": "int"
+        }
+      ],
+      "metrics": {
+        "complexity": 2,
+        "depth": 1
+      },
+      "flow": [
+        {
+          "k": "do",
+          "s": [
+            25,
+            55
+          ]
+        },
+        {
+          "k": "if",
+          "s": [
+            61,
+            81
+          ],
+          "body": [
+            {
+              "k": "return",
+              "s": [
+                81,
+                89
+              ]
+            }
+          ]
+        },
+        {
+          "k": "return",
+          "s": [
+            95,
+            103
+          ]
+        }
+      ]
+    },
+    {
+      "id": "f:_ZN4flow5everyEi",
+      "name": "every",
+      "qname": "flow::every",
+      "kind": "function",
+      "parent": "c:flow",
+      "loc": {
+        "file": "flow.cpp",
+        "line": 7,
+        "endLine": 48
+      },
+      "def": {
+        "file": "flow.cpp",
+        "line": 7,
+        "endLine": 48
+      },
+      "sig": "int (int)",
+      "params": [
+        {
+          "name": "x",
+          "type": "int"
+        }
+      ],
+      "metrics": {
+        "complexity": 16,
+        "depth": 2
+      },
+      "flow": [
+        {
+          "k": "if",
+          "s": [
+            23,
+            48
+          ],
+          "body": [
+            {
+              "k": "do",
+              "s": [
+                58,
+                63
+              ]
+            }
+          ],
+          "else": [
+            {
+              "k": "if",
+              "s": [
+                76,
+                83
+              ],
+              "body": [
+                {
+                  "k": "do",
+                  "s": [
+                    93,
+                    98
+                  ]
+                }
+              ],
+              "else": [
+                {
+                  "k": "do",
+                  "s": [
+                    121,
+                    126
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "k": "for",
+          "s": [
+            138,
+            166
+          ],
+          "body": [
+            {
+              "k": "if",
+              "s": [
+                176,
+                200
+              ],
+              "body": [
+                {
+                  "k": "continue",
+                  "s": [
+                    200,
+                    208
+                  ]
+                }
+              ]
+            },
+            {
+              "k": "if",
+              "s": [
+                218,
+                242
+              ],
+              "body": [
+                {
+                  "k": "break",
+                  "s": [
+                    242,
+                    247
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "k": "do",
+          "s": [
+            259,
+            280
+          ]
+        },
+        {
+          "k": "range",
+          "s": [
+            285,
+            309
+          ],
+          "body": [
+            {
+              "k": "do",
+              "s": [
+                309,
+                315
+              ]
+            }
+          ]
+        },
+        {
+          "k": "while",
+          "s": [
+            321,
+            352
+          ],
+          "body": [
+            {
+              "k": "do",
+              "s": [
+                352,
+                355
+              ]
+            }
+          ]
+        },
+        {
+          "k": "dowhile",
+          "s": [
+            384,
+            398
+          ],
+          "body": [
+            {
+              "k": "do",
+              "s": [
+                374,
+                377
+              ]
+            }
+          ]
+        },
+        {
+          "k": "switch",
+          "s": [
+            404,
+            415
+          ],
+          "cases": [
+            {
+              "k": "case",
+              "s": [
+                421,
+                449
+              ],
+              "body": [
+                {
+                  "k": "do",
+                  "s": [
+                    449,
+                    454
+                  ]
+                },
+                {
+                  "k": "break",
+                  "s": [
+                    464,
+                    469
+                  ]
+                }
+              ]
+            },
+            {
+              "k": "case",
+              "s": [
+                475,
+                491
+              ],
+              "body": [
+                {
+                  "k": "do",
+                  "s": [
+                    491,
+                    496
+                  ]
+                }
+              ]
+            },
+            {
+              "k": "case",
+              "s": [
+                502,
+                519
+              ],
+              "body": [
+                {
+                  "k": "return",
+                  "s": [
+                    519,
+                    527
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "k": "try",
+          "s": [
+            539,
+            543
+          ],
+          "body": [
+            {
+              "k": "do",
+              "s": [
+                553,
+                557
+              ]
+            }
+          ],
+          "cases": [
+            {
+              "k": "catch",
+              "s": [
+                565,
+                579
+              ],
+              "body": [
+                {
+                  "k": "throw",
+                  "s": [
+                    589,
+                    594
+                  ]
+                }
+              ]
+            },
+            {
+              "k": "catch",
+              "s": [
+                602,
+                614
+              ]
+            }
+          ]
+        },
+        {
+          "k": "do",
+          "s": [
+            626,
+            681
+          ]
+        },
+        {
+          "k": "return",
+          "s": [
+            686,
+            709
+          ]
+        }
+      ]
+    },
+    {
+      "id": "f:_ZN4flow1gEi",
+      "name": "g",
+      "qname": "flow::g",
+      "kind": "function",
+      "parent": "c:flow",
+      "loc": {
+        "file": "flow.cpp",
+        "line": 5,
+        "endLine": 5
+      },
+      "sig": "int (int)",
+      "params": [
+        {
+          "type": "int"
+        }
+      ]
+    },
+    {
+      "id": "f:_ZN4flow8straightEi",
+      "name": "straight",
+      "qname": "flow::straight",
+      "kind": "function",
+      "parent": "c:flow",
+      "loc": {
+        "file": "flow.cpp",
+        "line": 50,
+        "endLine": 55
+      },
+      "def": {
+        "file": "flow.cpp",
+        "line": 50,
+        "endLine": 55
+      },
+      "sig": "int (int)",
+      "params": [
+        {
+          "name": "x",
+          "type": "int"
+        }
+      ],
+      "metrics": {
+        "complexity": 1,
+        "depth": 0
+      },
+      "flow": [
+        {
+          "k": "do",
+          "s": [
+            26,
+            51
+          ]
+        },
+        {
+          "k": "return",
+          "s": [
+            57,
+            65
+          ]
+        }
+      ]
+    }
+  ],
+  "relations": [
+    {
+      "kind": "calls",
+      "from": "f:_ZN4flow5everyEi",
+      "to": "f:_ZN4flow1gEi",
+      "weight": 2,
+      "certainty": "exact",
+      "sites": [
+        {
+          "file": "flow.cpp",
+          "line": 9
+        },
+        {
+          "file": "flow.cpp",
+          "line": 41
+        }
+      ]
+    }
+  ],
+  "inputs": {
+    "fingerprint": "sha256:4addd9f774a955129d165311c42e3409488b291736b435ab47ef5816756156f8",
+    "toolchain": "clang version 23.1.7",
+    "units": {
+      "flow.cpp": "620e6859b5e6f04a"
+    },
+    "files": {
+      "flow.cpp": "568c6549580487ca5ec24612a9de794b67eae275"
+    }
+  }
+}

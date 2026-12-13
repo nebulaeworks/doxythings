@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Code explorer</title>
+<link rel="stylesheet" href="explorer.css">
+</head>
+<body>
+<header id="toolbar" class="toolbar"></header>
+<section id="filter-ribbon" class="ribbon" aria-label="Filters"><div id="filters"></div></section>
+<main id="main">
+  <aside id="sidebar" aria-label="Controls">
+    <details id="tree-section" class="section tree-section" open>
+      <summary>Entities</summary>
+      <div id="tree" class="tree-host"></div>
+      <div id="tree-splitter" class="splitter-h" role="separator" aria-orientation="horizontal" aria-label="Entity list height: drag, or use the arrow keys; double-click to reset" tabindex="0"></div>
+    </details>
+    <div class="panes">
+      <details id="excluded-section" class="section">
+        <summary id="excluded-summary">Excluded</summary>
+        <div id="excluded"></div>
+      </details>
+      <details id="selected-section" class="section">
+        <summary>Selected</summary>
+        <div id="entity"></div>
+      </details>
+      <details id="recipe-section" class="section">
+        <summary id="recipe-summary">Recipe</summary>
+        <div id="recipe"></div>
+      </details>
+    </div>
+  </aside>
+  <div id="splitter" class="splitter" role="separator" aria-orientation="vertical" aria-label="Sidebar width: drag, or use the arrow keys; double-click to reset" tabindex="0"></div>
+  <div id="canvas" class="canvas" role="application" aria-label="Code graph">
+    <div id="focus-bar" class="focus-bar" role="toolbar" aria-label="Focus" hidden></div>
+    <dialog id="inside" class="inside" aria-label="Inside view"></dialog>
+    <dialog id="code" class="code-view" aria-label="Code and flowchart"></dialog>
+  </div>
+</main>
+<div id="menu" class="menu-layer" hidden></div>
+<div id="saved-views" class="saved-views" popover aria-label="Saved views"></div>
+<dialog id="docs" class="docs"></dialog>
+<dialog id="help" class="help" closedby="any" aria-labelledby="help-title">
+  <header><strong id="help-title">Help</strong><form method="dialog"><button>Close</button></form></header>
+  <div id="legend" class="help-body"></div>
+</dialog>
+<script src="vendor/cytoscape.min.js"></script>
+<script src="vendor/layout-base.js"></script>
+<script src="vendor/cose-base.js"></script>
+<script src="vendor/cytoscape-fcose.js"></script>
+<script src="vendor/elk.bundled.js"></script>
+<script src="graph.js"></script>
+<script src="explorer.js"></script>
+</body>
+</html>
