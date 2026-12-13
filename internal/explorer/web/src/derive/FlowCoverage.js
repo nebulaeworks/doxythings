@@ -45,9 +45,16 @@ export class FlowCoverage {
       const deciding = node.kind === 'if' || node.kind === 'loop' || node.kind === 'switch';
       if (deciding && total > 0 && taken < total && steps.get(node.id) !== 'never') decisions.set(node.id, { total, taken });
     }
+    // A point where ways meet, such as the end of a loop's body, has no
+    // lines of its own: it is never reached when nothing leading to it ran.
+    const never = new Set([...steps].filter(([, s]) => s === 'never').map(([id]) => id));
+    for (const node of chart.nodes) {
+      if (node.kind !== 'join') continue;
+      const into = chart.edges.filter((e) => e.to === node.id);
+      if (into.length > 0 && into.every((e) => never.has(e.from))) never.add(node.id);
+    }
     const untaken = new Set();
-    for (const e of chart.edges)
-      if (steps.get(e.from) === 'never' || steps.get(e.to) === 'never') untaken.add(e.id);
+    for (const e of chart.edges) if (never.has(e.from) || never.has(e.to)) untaken.add(e.id);
     return { steps, branches: decisions, untaken };
   }
 }

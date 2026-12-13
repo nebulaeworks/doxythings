@@ -35,22 +35,38 @@ test('source text is sliced by UTF-8 byte offsets from a line, and knows their l
   assert.equal(s.linesOf(2, null), null);
 });
 
+/**
+ * Whether a way is on a chart's main line.
+ *
+ * @param {{nodes: object[], edges: object[]}} chart The flowchart.
+ * @param {string} way The way, as ways() writes it.
+ * @return {boolean} True when it is marked main.
+ */
+const isMain = (chart, way) => {
+  const all = ways(chart);
+  const i = all.indexOf(way);
+  assert.ok(i >= 0, `missing ${way}\n${all.join('\n')}`);
+  return chart.edges[i].main;
+};
+
 test('a flowchart joins branches, loops, breaks and continues as C++ runs them', () => {
   const chart = Flowchart.build(byName(graph, 'flow::every'), source);
   const w = ways(chart);
   for (const way of [
-    'every -> int y = g(x); y > 2?',
+    'every(x) -> int y = g(x)',
+    'int y = g(x) -> y > 2?',
     'x? -yes-> x = 2',
-    'int y = g(x); y > 2? -yes-> x = 1',
-    'int y = g(x); y > 2? -no-> x?',
+    'y > 2? -yes-> x = 1',
+    'y > 2? -no-> x?',
     'x? -no-> x = 3',
     'x = 1 -> for (int i = 0; i < x; ++i)',
     'for (int i = 0; i < x; ++i) -yes-> i == 3?',
-    'i == 3? -yes-> for (int i = 0; i < x; ++i)',
     'i == 3? -no-> i == 4?',
+    'i == 3? -yes-> ',
+    'i == 4? -no-> ',
+    ' -> for (int i = 0; i < x; ++i)',
     'i == 4? -yes-> int a[3] = {1, 2, 3}',
     'for (int i = 0; i < x; ++i) -no-> int a[3] = {1, 2, 3}',
-    'i == 4? -no-> for (int i = 0; i < x; ++i)',
     'for (int v : a) -each-> x += v',
     'x += v -> for (int v : a)',
     'while (x > 0 && x < 9) -no-> x++',
@@ -59,25 +75,134 @@ test('a flowchart joins branches, loops, breaks and continues as C++ runs them',
     'x < 3? -no-> switch (x)',
   ])
     assert.ok(w.includes(way), `missing ${way}\n${w.join('\n')}`);
+  assert.equal(w.filter((x) => x.endsWith('-> for (int i = 0; i < x; ++i)')).length, 4, 'the ways round a loop meet and go back once');
+  const frame = (label) => chart.nodes.find((n) => n.label === label).parent;
+  assert.equal(chart.nodes.find((n) => n.id === frame('i == 4?')).kind, 'loop-frame', 'a loop sits in a frame');
+  assert.equal(frame('i == 4?'), frame('for (int i = 0; i < x; ++i)'));
+  assert.equal(frame('int a[3] = {1, 2, 3}'), null, 'what follows a loop is outside its frame');
+  assert.equal(frame('x++'), frame('x < 3?'), 'a do-while body and its decision share a frame');
+  const back = w.filter((_, i) => chart.edges[i].back);
+  assert.deepEqual(back, [' -> for (int i = 0; i < x; ++i)', 'x += v -> for (int v : a)', '--x -> while (x > 0 && x < 9)', 'x < 3? -yes-> x++'], 'the ways back up to a loop head are marked');
 });
 
-test('a switch runs a case on into the next unless it breaks, and a try leads to its handlers', () => {
-  const w = ways(Flowchart.build(byName(graph, 'flow::every'), source));
+test('the way that carries on is the main line, and an else-if chain is a ladder', () => {
+  const every = Flowchart.build(byName(graph, 'flow::every'), source);
+  assert.ok(isMain(every, 'y > 2? -no-> x?'), 'the chain goes on down its no ways');
+  assert.ok(!isMain(every, 'y > 2? -yes-> x = 1'), 'each yes is a rung to the side');
+  assert.ok(isMain(every, 'i == 3? -no-> i == 4?'), 'past a body that continues');
+  assert.ok(isMain(every, 'for (int v : a) -each-> x += v'), 'into a loop body');
+  const checked = Flowchart.build(byName(graph, 'flow::checked'), source);
+  assert.ok(isMain(checked, 'x == 3? -no-> return 0'), 'past a guard that returns');
+  assert.ok(!isMain(checked, 'x == 3? -yes-> return 1'));
+});
+
+test('a switch runs a case on into the next unless it breaks, and a try block is a frame its handlers hang off', () => {
+  const chart = Flowchart.build(byName(graph, 'flow::every'), source);
+  const w = ways(chart);
   for (const way of [
     'switch (x) -1, 2-> x = 5',
     'switch (x) -3-> x = 6',
     'x = 6 -> return 0',
     'switch (x) -default-> return 0',
-    'x = 5 -> try',
-    'return 0 -> end',
-    'try -> g(1)',
+    'x = 5 -> g(1)',
     'try -throws-> catch (int e)',
+    'try -throws-> catch (...)',
     'catch (int e) -> throw',
     'g(1) -> auto twice = [&](int z) { if (z) return 1; return 2; }',
+    'catch (...) -> auto twice = [&](int z) { if (z) return 1; return 2; }',
   ])
     assert.ok(w.includes(way), `missing ${way}\n${w.join('\n')}`);
   assert.ok(!w.some((x) => x.startsWith('switch (x) -other->')), 'a switch with a default has no other way');
-  assert.ok(!w.some((x) => x.startsWith('throw ->')), 'a throw leads nowhere');
+  const node = (label) => chart.nodes.find((n) => n.label === label);
+  assert.equal(node('try').kind, 'try-frame');
+  assert.equal(node('g(1)').parent, node('try').id, 'the try block is in the frame');
+  assert.equal(node('catch (int e)').parent, null, 'its handlers are not');
+  assert.ok(node('throw').exits, 'a rethrow leaves the function');
+  assert.ok(!w.some((x) => x.startsWith('throw ->')), 'and leads nowhere in it');
+});
+
+test('every return is a way out, and the end is only drawn when the function can run off it', () => {
+  const every = Flowchart.build(byName(graph, 'flow::every'), source);
+  assert.ok(!every.nodes.some((n) => n.kind === 'end'), 'every way returns');
+  assert.ok(every.nodes.filter((n) => n.kind === 'return').every((n) => n.exits));
+  assert.ok(!ways(every).some((x) => x.startsWith('return')), 'nothing follows a return');
+  assert.equal(every.nodes[0].label, 'every(x)', 'the start names the parameters');
+  const fallsOff = { name: 'f', params: [{ name: '', type: 'int' }], def: { line: 1 }, flow: [{ k: 'do' }] };
+  const chart = Flowchart.build(fallsOff, null);
+  assert.equal(chart.nodes[0].label, 'f(int)', 'an unnamed parameter is shown by its type');
+  assert.deepEqual(ways(chart), ['f(int) -> …', '… -> end']);
+  assert.ok(chart.nodes.find((n) => n.kind === 'end').exits);
+});
+
+test('a throw leads to the handler that catches its type, or out through the enclosing ones', () => {
+  const code = [
+    'void f(int x) {',
+    '    try {',
+    '        try {',
+    '            if (x) throw std::invalid_argument("x");',
+    '            throw Other{};',
+    '        } catch (const std::invalid_argument &e) {',
+    '        }',
+    '    } catch (...) {',
+    '    }',
+    '}',
+  ].join('\n');
+  const at = (text) => {
+    const from = code.indexOf(text);
+    return [from, from + text.length];
+  };
+  const inner = {
+    k: 'try',
+    body: [{ k: 'if', s: at('if (x) '), body: [{ k: 'throw', s: at('throw std::invalid_argument("x");') }] }, { k: 'throw', s: at('throw Other{};') }],
+    cases: [{ k: 'catch', s: at('catch (const std::invalid_argument &e) '), body: [] }],
+  };
+  const f = { name: 'f', params: [{ name: 'x', type: 'int' }], def: { line: 1 }, flow: [{ k: 'try', body: [inner], cases: [{ k: 'catch', s: at('catch (...) '), body: [] }] }] };
+  const chart = Flowchart.build(f, new SourceText(code));
+  const w = ways(chart);
+  assert.ok(w.includes('throw std::invalid_argument("x") -> catch (const std::invalid_argument &e)'), w.join('\n'));
+  assert.ok(w.includes('throw Other{} -> catch (...)'), 'one the inner handler does not catch goes to the outer');
+  assert.ok(chart.nodes.filter((n) => n.kind === 'throw').every((n) => !n.exits), 'both are caught');
+  const frames = chart.nodes.filter((n) => n.kind === 'try-frame');
+  assert.equal(frames.length, 2);
+  assert.equal(frames[1].parent, frames[0].id, 'frames nest');
+});
+
+test('labels break long conditions, keep the shape of long statements and mark calls of the function itself', () => {
+  const code = [
+    'int walk(int node) {',
+    '    if (auto ref = lookup(node); ref != nullptr && ref->kind() == Kind::Object && ref->size() > 0) {',
+    '        IR ir',
+    '        (void)ref;',
+    '    }',
+    '    // a comment line',
+    '    total = compute(node, /* inline */',
+    '                    walk(node - 1));',
+    '    return walk(node);',
+    '}',
+  ].join('\n');
+  const at = (text) => {
+    const from = code.indexOf(text);
+    return [from, from + text.length];
+  };
+  const head = code.split('\n')[1];
+  const f = {
+    name: 'walk',
+    params: [{ name: 'node', type: 'int' }],
+    def: { line: 1 },
+    flow: [
+      { k: 'if', s: at(head.trim()), body: [{ k: 'do', s: at('IR ir\n        (void)ref;') }] },
+      { k: 'do', s: at('// a comment line\n    total = compute(node, /* inline */\n                    walk(node - 1));') },
+      { k: 'return', s: at('return walk(node);') },
+    ],
+  };
+  const chart = Flowchart.build(f, new SourceText(code));
+  const labels = chart.nodes.map((n) => n.label);
+  assert.ok(labels.includes('auto ref = lookup(node)'), 'the declaration is a step of its own');
+  assert.ok(labels.includes('ref != nullptr\n&& ref->kind() == Kind::Object\n&& ref->size() > 0?'), labels.join(' | '));
+  assert.ok(labels.includes(`total = compute(node,\n${' '.repeat(16)}walk(node - 1))${Flowchart.RECURSION}`), labels.join(' | '));
+  assert.ok(labels.includes(`return walk(node)${Flowchart.RECURSION}`));
+  assert.ok(chart.nodes.find((n) => n.label.startsWith('IR ir')).quiet, 'declaring and discarding is quiet');
+  assert.ok(!chart.nodes.find((n) => n.label.startsWith('total')).quiet, 'comments are left out');
 });
 
 test('a flowchart shows a macro as written, and its boxes know their lines', () => {
@@ -89,7 +214,7 @@ test('a flowchart shows a macro as written, and its boxes know their lines', () 
   assert.deepEqual(block.lines, [line, line + 1]);
   assert.deepEqual(
     chart.nodes.map((n) => n.kind),
-    ['start', 'do', 'if', 'return', 'return', 'end'],
+    ['start', 'do', 'if', 'return', 'return'],
   );
 });
 
@@ -97,7 +222,9 @@ test('without the source a flowchart still has its shape', () => {
   const chart = Flowchart.build(byName(graph, 'flow::every'), null);
   const kinds = chart.nodes.map((n) => n.kind);
   assert.equal(kinds.filter((k) => k === 'loop').length, 3);
-  assert.ok(chart.nodes.every((n) => n.label !== '' && n.lines === n.lines), 'every box has some text');
+  const boxes = chart.nodes.filter((n) => !['join', 'loop-frame', 'try-frame'].includes(n.kind));
+  assert.ok(boxes.every((n) => n.label !== ''), 'every box has some text');
+  assert.ok(boxes.every((n) => n.kind === 'start' || n.lines === null), 'and no lines but the start');
   assert.ok(chart.nodes.some((n) => n.label === 'if …'));
 });
 
@@ -149,10 +276,25 @@ test('coverage tints the steps, notes half-taken decisions, and dashes only the 
   assert.equal(cov.steps.get(id('do')), 'run');
   assert.equal(cov.steps.get(id('return', 0)), 'never');
   assert.equal(cov.steps.get(id('return', 1)), 'run');
-  assert.ok(!cov.steps.has('end'), 'the end has no lines of its own');
   assert.deepEqual(cov.branches.get(id('if')), { total: 2, taken: 1 });
   const untaken = chart.edges.filter((e) => cov.untaken.has(e.id)).map((e) => `${e.from}>${e.to}`);
-  assert.deepEqual(untaken.sort(), [`${id('if')}>${id('return', 0)}`, `${id('return', 0)}>end`].sort());
+  assert.deepEqual(untaken, [`${id('if')}>${id('return', 0)}`]);
   const partly = FlowCoverage.of(chart, new Map([[line('CHECK(x > 0)'), 1], [line('CHECK(x < 9)'), 0]]), new Map());
   assert.equal(partly.steps.get(id('do')), 'partial', 'a block run in part');
+});
+
+test('the point where the ways round a loop meet is never reached when none of them ran', () => {
+  const chart = Flowchart.build(byName(graph, 'flow::every'), source);
+  const node = (label) => chart.nodes.find((n) => n.label === label);
+  const join = chart.nodes.find((n) => n.kind === 'join');
+  const lines = (label) => node(label).lines[0];
+  const runs = new Map([
+    [lines('for (int i = 0; i < x; ++i)'), 3],
+    [lines('i == 3?'), 0],
+    [lines('i == 4?'), 0],
+  ]);
+  const cov = FlowCoverage.of(chart, runs, new Map());
+  const back = chart.edges.find((e) => e.from === join.id);
+  assert.ok(cov.untaken.has(back.id), 'the way back from it was never taken');
+  assert.ok(!cov.steps.has(join.id), 'it is not a step to tint');
 });

@@ -34,16 +34,17 @@ end_of_record
 
 /**
  * gcovrJSON is the same coverage as gcovr writes it, with line 4 listed
- * twice, as gcovr does for a line in two functions.
+ * twice, as gcovr does for a line in two functions. The ways out taken when
+ * a call throws are left out of the branch counts.
  */
 const gcovrJSON = `{"gcovr/format_version": "0.11", "files": [{"file": "src/a.cpp",
  "functions": [{"lineno": 3, "execution_count": 2}, {"lineno": 6, "execution_count": 0}],
  "lines": [
   {"line_number": 3, "count": 2, "branches": []},
-  {"line_number": 4, "count": 1, "branches": [{"count": 2}, {"count": 0}]},
+  {"line_number": 4, "count": 1, "branches": [{"count": 2}, {"count": 0}, {"count": 0, "throw": true}]},
   {"line_number": 4, "count": 1, "branches": []},
   {"line_number": 5, "count": 0, "branches": []},
-  {"line_number": 6, "count": 2, "branches": []},
+  {"line_number": 6, "count": 2, "branches": [{"count": 0, "throw": true}]},
   {"line_number": 7, "count": 2, "branches": []},
   {"line_number": 8, "count": 0, "gcovr/noncode": true, "branches": []}]}]}`
 

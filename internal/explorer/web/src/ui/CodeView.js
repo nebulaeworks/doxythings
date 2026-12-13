@@ -41,6 +41,15 @@ export class CodeView extends Component {
   /** Draws the flowchart; made the first time it is shown, so it has a size. @type {?FlowchartRenderer} */
   #renderer = null;
 
+  /** The functions shown before this one, reached through their calls, the last most recent. @type {Entity[]} */
+  #history = [];
+
+  /** The functions of the project the one shown calls. @type {Entity[]} */
+  #callees = [];
+
+  /** The button back to the function shown before. @type {HTMLButtonElement} */
+  #backButton;
+
   /** The function shown, or null when the panel is closed. @type {?Entity} */
   #entity = null;
 
@@ -159,6 +168,8 @@ export class CodeView extends Component {
    */
   render() {
     this.#title = Dom.el('strong', { class: 'code-title' });
+    this.#backButton = this.#tool('back', 'Back to the function before', () => this.#goBack());
+    this.#backButton.hidden = true;
     this.#switch = new IconSwitch(
       'Show the code or the flowchart',
       [
@@ -183,6 +194,7 @@ export class CodeView extends Component {
       Dom.el(
         'header',
         {},
+        this.#backButton,
         this.#title,
         this.#switch.element,
         this.#coverageButton,
@@ -221,12 +233,18 @@ export class CodeView extends Component {
    *
    * @param {Entity} entity The function. Nothing happens when the graph saw
    * no body of it.
+   * @param {boolean} [onward] Whether it was reached from a call in the
+   * function shown, which Back then returns to; otherwise the way back is
+   * forgotten.
    * @return {Promise<void>} Settles once it is shown.
    */
-  async open(entity) {
+  async open(entity, onward = false) {
     if (!this.available(entity)) return;
     const request = ++this.#request;
+    if (!onward) this.#history = [];
+    this.#backButton.hidden = this.#history.length === 0;
     this.#entity = entity;
+    this.#callees = this.#calleesOf(entity);
     const kind = this.store.graph.kindLabel(entity).toLowerCase();
     Dom.clear(this.#title);
     this.#title.append(`Code of ${kind} `, Dom.el('code', { text: entity.qname }));
@@ -275,13 +293,95 @@ export class CodeView extends Component {
       return;
     }
     this.#renderer ??= this.#makeChart(this.#surface, {
-      select: (id) => this.#renderer?.select(id),
+      select: (id) => {
+        this.#renderer?.select(id);
+        this.#showCalls(id);
+      },
       activate: (id) => {
         const node = this.#chart?.nodes.find((n) => n.id === id);
         if (node?.lines) this.show('code', node.lines);
       },
     });
     if (this.#chart !== null) await this.#renderer.show(this.#chart, this.#flowCoverage());
+  }
+
+  /**
+   * The functions of the project a function calls that have code to show.
+   *
+   * @param {Entity} entity The function.
+   * @return {Entity[]} The functions, each once.
+   */
+  #calleesOf(entity) {
+    const graph = this.store.graph;
+    const out = new Map();
+    for (const r of graph.outgoing(entity)) {
+      if (r.kind !== 'calls') continue;
+      const callee = graph.entity(r.to);
+      if (callee && this.available(callee)) out.set(callee.id, callee);
+    }
+    return [...out.values()];
+  }
+
+  /**
+   * The functions a step of the flowchart calls, as far as its text tells:
+   * those of the function's callees whose name is followed by a bracket.
+   *
+   * @param {string} label The step's text.
+   * @return {Entity[]} The functions, the one shown first when it calls
+   * itself.
+   */
+  callsIn(label) {
+    const named = (e) => new RegExp(`(^|[^\\w])${e.name.replace(/[^\w]/g, '\\$&')}\\s*[(<{]`).test(label);
+    const self = this.#entity !== null && named(this.#entity) ? [this.#entity] : [];
+    return [...self, ...this.#callees.filter((e) => e !== this.#entity && named(e))];
+  }
+
+  /**
+   * Say which functions a chosen step calls, each a link to its code, or
+   * give the hint again when none is chosen or it calls none.
+   *
+   * @param {?string} id The chosen step, or null.
+   */
+  #showCalls(id) {
+    const node = id === null ? null : this.#chart?.nodes.find((n) => n.id === id);
+    const calls = node ? this.callsIn(node.label) : [];
+    Dom.clear(this.#hint);
+    if (calls.length === 0) {
+      this.#hint.textContent = this.#hintText();
+      return;
+    }
+    this.#hint.append('Calls: ');
+    calls.forEach((callee, i) => {
+      if (i > 0) this.#hint.append(', ');
+      if (callee === this.#entity) {
+        this.#hint.append(Dom.el('code', { text: `${callee.name} ↻`, attrs: { title: 'Calls itself' } }));
+        return;
+      }
+      this.#hint.append(
+        Dom.el('a', {
+          class: 'call',
+          attrs: { href: '#', title: `Show the code of ${callee.qname}` },
+          on: {
+            click: (e) => {
+              e.preventDefault();
+              this.#history.push(this.#entity);
+              this.open(callee, true);
+            },
+          },
+          text: callee.name,
+        }),
+      );
+    });
+  }
+
+  /**
+   * Go back to the function shown before this one.
+   *
+   * @return {Promise<void>} Settles once it is shown.
+   */
+  async #goBack() {
+    const previous = this.#history.pop();
+    if (previous) await this.open(previous, true);
   }
 
   /**
@@ -330,8 +430,8 @@ export class CodeView extends Component {
     }
     if (this.#mode === 'flowchart')
       return this.coverageShown
-        ? 'Green steps ran in the tests, amber in part, red never; red dashed ways were never taken. Double-click a step to see its code.'
-        : 'Double-click a step to see its code. Macros are shown as written, one step each.';
+        ? 'Green steps ran in the tests, amber in part, red never; red dashed ways were never taken. Click a step to see what it calls; double-click it to see its code.'
+        : 'Click a step to see what it calls; double-click it to see its code. Macros are shown as written, one step each.';
     return this.coverageShown ? 'Green lines ran in the tests; red ones never did. The number is how many times.' : '';
   }
 
@@ -341,6 +441,7 @@ export class CodeView extends Component {
   close() {
     if (this.#entity === null) return;
     this.#entity = null;
+    this.#history = [];
     this.#request += 1;
     this.root.close();
   }

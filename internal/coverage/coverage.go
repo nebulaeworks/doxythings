@@ -204,6 +204,8 @@ type gcovrReport struct {
 			Branches []struct {
 				/** Count is how many times the outcome happened. */
 				Count int `json:"count"`
+				/** Throw marks the way out taken when a call throws. */
+				Throw bool `json:"throw"`
 			} `json:"branches"`
 		} `json:"lines"`
 		/** Functions lists the functions in the file. */
@@ -238,12 +240,17 @@ func readGcovr(data []byte) (*Report, error) {
 			if len(l.Branches) > 0 {
 				b := f.Branches[l.LineNumber]
 				for _, br := range l.Branches {
+					if br.Throw {
+						continue // every call can throw: not a choice the code makes
+					}
 					b[0]++
 					if br.Count > 0 {
 						b[1]++
 					}
 				}
-				f.Branches[l.LineNumber] = b
+				if b[0] > 0 {
+					f.Branches[l.LineNumber] = b
+				}
 			}
 		}
 		for _, fn := range rf.Functions {
