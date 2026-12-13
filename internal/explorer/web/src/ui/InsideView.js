@@ -48,6 +48,9 @@ export class InsideView extends Component {
   /** Shows documentation. @type {DocModal} */
   #docs;
 
+  /** Shows a function's code, which double-clicking a method opens. @type {?CodeView} */
+  #code;
+
   /** The note over the line under the pointer. @type {?LineTip} */
   #tip;
 
@@ -105,15 +108,16 @@ export class InsideView extends Component {
    * @param {HTMLDialogElement} root The dialog element, inside the canvas.
    * @param {Store} store The application state.
    * @param {CommandBus} bus Carries out the user's actions.
-   * @param {{builder: InsideViewBuilder, analysis: ClassAnalysis, notation: function(function(Entity): string, function(Entity): ?{text: string, tone: string}): UmlNotation, layouts: function(UmlNotation): LayoutSwitcher, makeRenderer: function(HTMLElement, UmlNotation, RendererHandlers): Renderer, docs: DocModal, window: Window, tip: ?LineTip, save: function(Blob, string): void}} parts
+   * @param {{builder: InsideViewBuilder, analysis: ClassAnalysis, notation: function(function(Entity): string, function(Entity): ?{text: string, tone: string}): UmlNotation, layouts: function(UmlNotation): LayoutSwitcher, makeRenderer: function(HTMLElement, UmlNotation, RendererHandlers): Renderer, docs: DocModal, code: ?CodeView, window: Window, tip: ?LineTip, save: function(Blob, string): void}} parts
    * What the panel works with: builder, which builds the view of a class;
    * analysis, which finds what is worth pointing out; notation, which creates
    * the notation given the note and the flag to write on each member;
    * layouts, which creates the panel's own layout choice for that notation;
    * makeRenderer, which creates the renderer for an element; docs, which
-   * shows documentation; window, the browser window, whose history moves
-   * close the panel; tip, the note over a line under the pointer; and save,
-   * which saves a picture as a file.
+   * shows documentation; code, which shows a method's code when it is
+   * double-clicked (without it, its documentation shows); window, the
+   * browser window, whose history moves close the panel; tip, the note over
+   * a line under the pointer; and save, which saves a picture as a file.
    */
   constructor(root, store, bus, parts) {
     super(root, store, bus);
@@ -126,6 +130,7 @@ export class InsideView extends Component {
     this.#layouts = parts.layouts(this.#notation);
     this.#makeRenderer = parts.makeRenderer;
     this.#docs = parts.docs;
+    this.#code = parts.code ?? null;
     this.#tip = parts.tip ?? null;
     this.#save = parts.save;
     parts.window.addEventListener('popstate', () => this.close());
@@ -310,7 +315,9 @@ export class InsideView extends Component {
       },
       activate: (id) => {
         const entity = this.store.graph.entity(id);
-        if (entity !== null) this.#docs.open(entity);
+        if (entity === null) return;
+        if (this.#code?.available(entity)) this.#code.open(entity);
+        else this.#docs.open(entity);
       },
       context: () => {},
       background: () => this.bus.execute(new SelectCommand(null)),

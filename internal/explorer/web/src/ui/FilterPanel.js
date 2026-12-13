@@ -18,7 +18,25 @@ import { CERTAINTY_ORDER } from '../model/Relation.js';
  * by, which is the reader's own and stays out of the link.
  */
 export class FilterPanel extends Component {
-  /** What the boxes glow by, when the canvas can show it. @type {?{heat: string, setHeat: function(string): void}} */
+  /**
+   * The choices of what the boxes glow by, with their icons.
+   * @type {Array<{id: string, label: string, icon: string}>}
+   */
+  static GLOWS = [
+    { id: 'none', label: 'No glow', icon: 'heat-none' },
+    { id: 'in', label: 'Fan-in: the more that depends on a box, the deeper it glows', icon: 'fan-in' },
+    { id: 'out', label: 'Fan-out: the more a box depends on, the deeper it glows', icon: 'fan-out' },
+    { id: 'complexity', label: 'Complexity: the more decisions its most complex function makes, the deeper it glows', icon: 'complexity' },
+    { id: 'size', label: 'Size: the more lines its functions have, the deeper it glows', icon: 'size' },
+    { id: 'untested', label: 'Untested: the more lines of it the tests never ran, the deeper it glows', icon: 'untested' },
+    { id: 'risk', label: 'Risk: complex code the tests do not run glows deepest', icon: 'risk' },
+  ];
+
+  /**
+   * What the boxes glow by, when the canvas can show it: the choice, the
+   * choices available, and how to make one.
+   * @type {?{heat: string, heats: string[], setHeat: function(string): void}}
+   */
   #glow;
 
   /**
@@ -27,8 +45,8 @@ export class FilterPanel extends Component {
    * @param {HTMLElement} root The element to draw in.
    * @param {Store} store The application state.
    * @param {CommandBus} bus Carries out the user's actions.
-   * @param {?{heat: string, setHeat: function(string): void}} [glow] What
-   * the boxes glow by, such as the canvas; null leaves the choice out.
+   * @param {?{heat: string, heats: string[], setHeat: function(string): void}} [glow]
+   * What the boxes glow by, such as the canvas; null leaves the choice out.
    */
   constructor(root, store, bus, glow = null) {
     super(root, store, bus);
@@ -169,11 +187,7 @@ export class FilterPanel extends Component {
               [
                 new IconSwitch(
                   'What the boxes glow by',
-                  [
-                    { id: 'none', label: 'No glow', icon: 'heat-none' },
-                    { id: 'in', label: 'Fan-in: the more that depends on a box, the deeper it glows', icon: 'fan-in' },
-                    { id: 'out', label: 'Fan-out: the more a box depends on, the deeper it glows', icon: 'fan-out' },
-                  ],
+                  FilterPanel.GLOWS.filter((g) => this.#glow.heats.includes(g.id)),
                   this.#glow.heat,
                   (id) => this.#glow.setHeat(id),
                 ).element,

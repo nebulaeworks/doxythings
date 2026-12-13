@@ -64,6 +64,9 @@ export class ContextMenu extends Component {
   /** Shows a class's inside view. @type {?InsideView} */
   #inside;
 
+  /** Shows a function's code and flowchart. @type {?CodeView} */
+  #code;
+
   /**
    * Create the menu.
    *
@@ -74,12 +77,15 @@ export class ContextMenu extends Component {
    * @param {ViewService} views The current view.
    * @param {?InsideView} [inside] Shows a class's inside view; null offers
    * none.
+   * @param {?CodeView} [code] Shows a function's code and flowchart; null
+   * offers neither.
    */
-  constructor(root, store, bus, docs, views, inside = null) {
+  constructor(root, store, bus, docs, views, inside = null, code = null) {
     super(root, store, bus);
     this.#docs = docs;
     this.#views = views;
     this.#inside = inside;
+    this.#code = code;
     document.addEventListener('click', () => this.close());
     document.addEventListener('keydown', (e) => {
       if (this.root.hidden) return;
@@ -263,6 +269,13 @@ export class ContextMenu extends Component {
           this.#item('Inside view…', () => this.#inside.open(entity), {
             disabled: !this.#inside.available(entity),
             why: 'It has no methods or fields to show.',
+          }),
+        );
+      if (this.#code !== null && graph.kindClass(entity) === 'callable')
+        items.push(
+          this.#item('View code / flowchart…', () => this.#code.open(entity), {
+            disabled: !this.#code.available(entity),
+            why: 'The graph has no body for it: it is declared here but defined elsewhere, or not at all.',
           }),
         );
       items.push(

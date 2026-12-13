@@ -161,7 +161,25 @@
         "line": 57,
         "endLine": 57
       },
-      "sig": "int ()"
+      "def": {
+        "file": "fixture.cpp",
+        "line": 57,
+        "endLine": 57
+      },
+      "sig": "int ()",
+      "metrics": {
+        "complexity": 1,
+        "depth": 0
+      },
+      "flow": [
+        {
+          "k": "return",
+          "s": [
+            13,
+            29
+          ]
+        }
+      ]
     },
     {
       "id": "v:shapes::(anonymous)::counter",
@@ -201,11 +219,29 @@
         "line": 37,
         "endLine": 37
       },
+      "def": {
+        "file": "fixture.cpp",
+        "line": 37,
+        "endLine": 37
+      },
       "sig": "void (std::unique_ptr\u003cShape\u003e)",
       "params": [
         {
           "name": "shape",
           "type": "std::unique_ptr\u003cShape\u003e"
+        }
+      ],
+      "metrics": {
+        "complexity": 1,
+        "depth": 0
+      },
+      "flow": [
+        {
+          "k": "do",
+          "s": [
+            45,
+            80
+          ]
         }
       ]
     },
@@ -221,11 +257,29 @@
         "line": 40,
         "endLine": 40
       },
+      "def": {
+        "file": "fixture.cpp",
+        "line": 40,
+        "endLine": 40
+      },
       "sig": "void (Shape \u0026)",
       "params": [
         {
           "name": "s",
           "type": "Shape \u0026"
+        }
+      ],
+      "metrics": {
+        "complexity": 1,
+        "depth": 0
+      },
+      "flow": [
+        {
+          "k": "do",
+          "s": [
+            26,
+            37
+          ]
         }
       ]
     },
@@ -269,11 +323,29 @@
         "line": 39,
         "endLine": 39
       },
+      "def": {
+        "file": "fixture.cpp",
+        "line": 39,
+        "endLine": 39
+      },
       "sig": "void (Circle *)",
       "params": [
         {
           "name": "c",
           "type": "Circle *"
+        }
+      ],
+      "metrics": {
+        "complexity": 1,
+        "depth": 0
+      },
+      "flow": [
+        {
+          "k": "do",
+          "s": [
+            30,
+            42
+          ]
         }
       ]
     },
@@ -289,11 +361,29 @@
         "line": 38,
         "endLine": 38
       },
+      "def": {
+        "file": "fixture.cpp",
+        "line": 38,
+        "endLine": 38
+      },
       "sig": "void (std::shared_ptr\u003cLabel\u003e)",
       "params": [
         {
           "name": "label",
           "type": "std::shared_ptr\u003cLabel\u003e"
+        }
+      ],
+      "metrics": {
+        "complexity": 1,
+        "depth": 0
+      },
+      "flow": [
+        {
+          "k": "do",
+          "s": [
+            50,
+            75
+          ]
         }
       ]
     },
@@ -337,10 +427,51 @@
         "line": 41,
         "endLine": 45
       },
+      "def": {
+        "file": "fixture.cpp",
+        "line": 41,
+        "endLine": 45
+      },
       "sig": "double () const",
       "attrs": {
         "const": true
-      }
+      },
+      "metrics": {
+        "complexity": 2,
+        "depth": 1
+      },
+      "flow": [
+        {
+          "k": "do",
+          "s": [
+            35,
+            50
+          ]
+        },
+        {
+          "k": "range",
+          "s": [
+            59,
+            89
+          ],
+          "body": [
+            {
+              "k": "do",
+              "s": [
+                89,
+                105
+              ]
+            }
+          ]
+        },
+        {
+          "k": "return",
+          "s": [
+            115,
+            125
+          ]
+        }
+      ]
     },
     {
       "id": "v:shapes::Canvas::watched_",
@@ -380,13 +511,22 @@
         "line": 18,
         "endLine": 18
       },
+      "def": {
+        "file": "fixture.cpp",
+        "line": 18,
+        "endLine": 18
+      },
       "sig": "void (double)",
       "params": [
         {
           "name": "r",
           "type": "double"
         }
-      ]
+      ],
+      "metrics": {
+        "complexity": 1,
+        "depth": 0
+      }
     },
     {
       "id": "f:_ZNK6shapes6Circle4areaEv",
@@ -400,10 +540,28 @@
         "line": 19,
         "endLine": 19
       },
+      "def": {
+        "file": "fixture.cpp",
+        "line": 19,
+        "endLine": 19
+      },
       "sig": "double () const",
       "attrs": {
         "const": true
-      }
+      },
+      "metrics": {
+        "complexity": 1,
+        "depth": 0
+      },
+      "flow": [
+        {
+          "k": "return",
+          "s": [
+            35,
+            69
+          ]
+        }
+      ]
     },
     {
       "id": "f:_ZN6shapes6Circle4growEd",
@@ -417,11 +575,29 @@
         "line": 20,
         "endLine": 20
       },
+      "def": {
+        "file": "fixture.cpp",
+        "line": 20,
+        "endLine": 20
+      },
       "sig": "void (double)",
       "params": [
         {
           "name": "by",
           "type": "double"
+        }
+      ],
+      "metrics": {
+        "complexity": 1,
+        "depth": 0
+      },
+      "flow": [
+        {
+          "k": "do",
+          "s": [
+            27,
+            40
+          ]
         }
       ]
     },
@@ -463,13 +639,22 @@
         "line": 28,
         "endLine": 28
       },
+      "def": {
+        "file": "fixture.cpp",
+        "line": 28,
+        "endLine": 28
+      },
       "sig": "void (std::string)",
       "params": [
         {
           "name": "text",
           "type": "std::string"
         }
-      ]
+      ],
+      "metrics": {
+        "complexity": 1,
+        "depth": 0
+      }
     },
     {
       "id": "f:_ZNK6shapes5Label4textB5cxx11Ev",
@@ -483,10 +668,28 @@
         "line": 29,
         "endLine": 29
       },
+      "def": {
+        "file": "fixture.cpp",
+        "line": 29,
+        "endLine": 29
+      },
       "sig": "const std::string \u0026() const",
       "attrs": {
         "const": true
-      }
+      },
+      "metrics": {
+        "complexity": 1,
+        "depth": 0
+      },
+      "flow": [
+        {
+          "k": "return",
+          "s": [
+            38,
+            50
+          ]
+        }
+      ]
     },
     {
       "id": "v:shapes::Label::text_",
@@ -551,10 +754,19 @@
         "line": 12,
         "endLine": 12
       },
+      "def": {
+        "file": "fixture.cpp",
+        "line": 12,
+        "endLine": 12
+      },
       "sig": "void () noexcept",
       "attrs": {
         "constexpr": true,
         "virtual": true
+      },
+      "metrics": {
+        "complexity": 1,
+        "depth": 0
       }
     },
     {
@@ -568,7 +780,32 @@
         "line": 103,
         "endLine": 110
       },
-      "sig": "double ()"
+      "def": {
+        "file": "fixture.cpp",
+        "line": 103,
+        "endLine": 110
+      },
+      "sig": "double ()",
+      "metrics": {
+        "complexity": 1,
+        "depth": 0
+      },
+      "flow": [
+        {
+          "k": "do",
+          "s": [
+            20,
+            129
+          ]
+        },
+        {
+          "k": "return",
+          "s": [
+            135,
+            184
+          ]
+        }
+      ]
     },
     {
       "id": "f:_ZN6shapes12generatedOneEv",
@@ -581,9 +818,27 @@
         "line": 101,
         "endLine": 101
       },
+      "def": {
+        "file": "fixture.cpp",
+        "line": 101,
+        "endLine": 101
+      },
       "sig": "int ()",
       "tags": [
         "generated"
+      ],
+      "metrics": {
+        "complexity": 1,
+        "depth": 0
+      },
+      "flow": [
+        {
+          "k": "do",
+          "s": [
+            0,
+            28
+          ]
+        }
       ]
     },
     {
@@ -597,11 +852,36 @@
         "line": 60,
         "endLine": 63
       },
+      "def": {
+        "file": "fixture.cpp",
+        "line": 60,
+        "endLine": 63
+      },
       "sig": "std::unique_ptr\u003cShape\u003e (double)",
       "params": [
         {
           "name": "r",
           "type": "double"
+        }
+      ],
+      "metrics": {
+        "complexity": 1,
+        "depth": 0
+      },
+      "flow": [
+        {
+          "k": "do",
+          "s": [
+            50,
+            56
+          ]
+        },
+        {
+          "k": "return",
+          "s": [
+            62,
+            96
+          ]
         }
       ]
     },
@@ -612,6 +892,11 @@
       "kind": "function",
       "parent": "c:shapes",
       "loc": {
+        "file": "fixture.cpp",
+        "line": 82,
+        "endLine": 85
+      },
+      "def": {
         "file": "fixture.cpp",
         "line": 82,
         "endLine": 85
@@ -655,6 +940,26 @@
           "name": "label",
           "type": "Label"
         }
+      ],
+      "metrics": {
+        "complexity": 1,
+        "depth": 0
+      },
+      "flow": [
+        {
+          "k": "do",
+          "s": [
+            49,
+            76
+          ]
+        },
+        {
+          "k": "return",
+          "s": [
+            82,
+            156
+          ]
+        }
       ]
     },
     {
@@ -664,6 +969,11 @@
       "kind": "function-template",
       "parent": "c:shapes",
       "loc": {
+        "file": "fixture.cpp",
+        "line": 94,
+        "endLine": 96
+      },
+      "def": {
         "file": "fixture.cpp",
         "line": 94,
         "endLine": 96
@@ -693,7 +1003,20 @@
       ],
       "attrs": {
         "template": true
-      }
+      },
+      "metrics": {
+        "complexity": 1,
+        "depth": 0
+      },
+      "flow": [
+        {
+          "k": "return",
+          "s": [
+            23,
+            43
+          ]
+        }
+      ]
     }
   ],
   "relations": [
@@ -1493,5 +1816,15 @@
         }
       ]
     }
-  ]
+  ],
+  "inputs": {
+    "fingerprint": "sha256:be5d5090f2095e67dd0157d172ec08606baacff55294ccdea8256a807df5d62a",
+    "toolchain": "clang version 23.1.7",
+    "units": {
+      "fixture.cpp": "2027feb70e619b79"
+    },
+    "files": {
+      "fixture.cpp": "d4dbbd3da0bf4cf14a766412c65c3aae7008ce5d"
+    }
+  }
 }

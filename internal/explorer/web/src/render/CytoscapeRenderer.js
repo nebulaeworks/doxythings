@@ -78,7 +78,7 @@ export class CytoscapeRenderer extends Renderer {
   constructor(cytoscape, container, themeRoot, handlers, notation, animationMs = 450, gestures = null, fitZoom = Infinity) {
     super(handlers);
     this.#fitZoom = fitZoom;
-    if (gestures !== null) this.#listenToWheel(container, gestures);
+    if (gestures !== null) gestures.listen(container, () => this.#cy);
     this.#notation = notation;
     this.#animationMs = animationMs;
     this.#themeRoot = themeRoot;
@@ -116,40 +116,6 @@ export class CytoscapeRenderer extends Renderer {
     this.#cy.on('tap', (e) => {
       if (e.target === this.#cy && !this.#dragged) this.handlers.background();
     });
-  }
-
-  /**
-   * Take over the scroll wheel and trackpad: pinching or Ctrl+scrolling
-   * zooms around the pointer; plain scrolling zooms or pans as the gestures
-   * decide. The listener sits above Cytoscape's own and stops the event, so
-   * Cytoscape still handles touch screens but not the wheel.
-   *
-   * @param {HTMLElement} container The element the picture is drawn in.
-   * @param {WheelGestures} gestures Decides what scrolling means.
-   */
-  #listenToWheel(container, gestures) {
-    const host = container.parentElement ?? container;
-    host.addEventListener(
-      'wheel',
-      (e) => {
-        if (!container.contains(e.target)) return;
-        e.preventDefault();
-        e.stopPropagation();
-        const cy = this.#cy;
-        cy.stop(); // the hand on the wheel wins over a zoom or pan still animating
-        const d = WheelGestures.pixels(e);
-        if (gestures.meaning(e) === 'pan') {
-          cy.panBy({ x: -d.x, y: -d.y });
-          return;
-        }
-        // A pinch sends small steps, a mouse wheel large ones; both scale smoothly.
-        const factor = Math.exp(-d.y * (e.ctrlKey ? 0.01 : 0.002));
-        const level = Math.min(cy.maxZoom(), Math.max(cy.minZoom(), cy.zoom() * factor));
-        const box = container.getBoundingClientRect();
-        cy.zoom({ level, renderedPosition: { x: e.clientX - box.left, y: e.clientY - box.top } });
-      },
-      { capture: true, passive: false },
-    );
   }
 
   /**

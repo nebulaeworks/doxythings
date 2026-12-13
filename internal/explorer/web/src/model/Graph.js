@@ -28,6 +28,22 @@ export class Graph {
   /** Describes each relation kind: its category and label. @type {Object<string, {category: string, label: string}>} */
   relationKinds;
 
+  /**
+   * The units that could not be read when the graph was built, each with
+   * its file and the compiler's message. Any means the graph is incomplete.
+   * @type {Array<{file: string, message: string}>}
+   */
+  problems;
+
+  /** Whether a test coverage report was attached. @type {boolean} */
+  hasCoverage;
+
+  /** Each covered file's lines that hold code, as [line, times run] pairs. @type {Map<string, Array<number[]>>} */
+  #coverageLines;
+
+  /** Each covered file's lines with branches, as [line, outcomes, happened] triples. @type {Map<string, Array<number[]>>} */
+  #coverageBranches;
+
   /** The entities by id. @type {Map<string, Entity>} */
   #byId = new Map();
 
@@ -51,6 +67,10 @@ export class Graph {
     this.separator = data.scopeSeparator;
     this.entityKinds = data.entityKinds ?? {};
     this.relationKinds = data.relationKinds ?? {};
+    this.problems = data.inputs?.problems ?? [];
+    this.#coverageLines = new Map(Object.entries(data.coverage?.lines ?? {}));
+    this.#coverageBranches = new Map(Object.entries(data.coverage?.branches ?? {}));
+    this.hasCoverage = this.#coverageLines.size > 0;
     this.entities = data.entities
       .map((e) => new Entity(e))
       .sort((a, b) => a.qname.localeCompare(b.qname));
@@ -68,6 +88,29 @@ export class Graph {
       this.#push(this.#outgoing, r.from, r);
       this.#push(this.#incoming, r.to, r);
     }
+  }
+
+  /**
+   * How often the tests ran each line of a file that holds code.
+   *
+   * @param {string} file The file, as entities' locations name it.
+   * @return {Map<number, number>} Times run by line; empty when the file
+   * has no coverage.
+   */
+  coverageOf(file) {
+    return new Map(this.#coverageLines.get(file) ?? []);
+  }
+
+  /**
+   * The branches of a file's lines, and how many of their outcomes the
+   * tests saw happen.
+   *
+   * @param {string} file The file, as entities' locations name it.
+   * @return {Map<number, {total: number, taken: number}>} Branches by line;
+   * empty when the file has no branch coverage.
+   */
+  branchesOf(file) {
+    return new Map((this.#coverageBranches.get(file) ?? []).map(([line, total, taken]) => [line, { total, taken }]));
   }
 
   /**

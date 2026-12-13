@@ -1,8 +1,11 @@
+import { Measures } from './Measures.js';
+
 /**
  * Reads a class's inside view for what a developer would want pointed out:
  * how its fields are used, members nothing uses, methods that could be
- * private, const or static, and whether the class falls into groups of
- * members that have nothing to do with each other.
+ * private, const or static, methods that are complex, untested or both,
+ * and whether the class falls into groups of members that have nothing to
+ * do with each other.
  *
  * Everything is worked out from the graph's lines, so it is a hint, not a
  * verdict: code the analysis cannot see, such as a call through a function
@@ -19,6 +22,16 @@ export class ClassAnalysis {
 
   /** How many methods may change a field before it is pointed out. @type {number} */
   static MANY_WRITERS = 3;
+
+  /** The complexity above which a method is pointed out, McCabe's usual limit. @type {number} */
+  static COMPLEX = 10;
+
+  /**
+   * The risk above which a method is pointed out: the usual limit of the
+   * CRAP score, which a method of complexity 5 passes with no tests at all.
+   * @type {number}
+   */
+  static RISKY = 30;
 
   /** The graph. @type {Graph} */
   #graph;
@@ -126,6 +139,23 @@ export class ClassAnalysis {
         add(m, 'info', 'static?', `${m.name} uses nothing of the object: it could be static, or a free function.`);
       else if (!changing.has(m.id) && !ClassAnalysis.isConst(m) && !hasConstTwin(m))
         add(m, 'info', 'const?', `${m.name} changes no field: it could be const.`);
+    }
+
+    for (const m of methods) {
+      const complexity = Measures.complexity(m);
+      const covered = Measures.covered(m);
+      const risk = Measures.risk(m);
+      if (covered === 0)
+        add(m, 'warn', 'untested', m.coverage.lines === 0 ? `${m.name} is never compiled into a test.` : `The tests never run ${m.name}.`);
+      else if (risk !== null && risk > ClassAnalysis.RISKY)
+        add(m, 'warn', 'risky', `${m.name} is complex (${complexity}) and the tests run ${Math.round(covered * 100)}% of it: risky to change.`);
+      if (complexity !== null && complexity > ClassAnalysis.COMPLEX)
+        add(
+          m,
+          complexity > 2 * ClassAnalysis.COMPLEX ? 'warn' : 'info',
+          `complex (${complexity})`,
+          `${m.name} makes ${complexity - 1} decisions: hard to follow and to test fully; it may want splitting.`,
+        );
     }
 
     const { groups, count, alone } = this.#groups(members.filter((m) => !ClassAnalysis.isLifecycle(m)), inside);

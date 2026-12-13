@@ -29,7 +29,11 @@ export class Legend extends Component {
         row(text('(12)'), 'Entities inside that are not shown yet. Double-click a box to open it.'),
         row(
           Dom.el('span', { class: 'swatch' }, Dom.icon('inside')),
-          'Inside view: the calls, reads and writes between a class’s members, which the picture leaves out, with findings beside it: unused members, methods that could be private, const or static, fields only constructors set, and members that fall into separate groups (tinted). Click the magnifier on the class, or right-click it. Its buttons choose the line kinds and add what the class inherits or what lies outside it.',
+          'Inside view: the calls, reads and writes between a class’s members, which the picture leaves out, with findings beside it: unused members, methods that could be private, const or static, complex or untested methods, fields only constructors set, and members that fall into separate groups (tinted). Click the magnifier on the class, or right-click it. Its buttons choose the line kinds and add what the class inherits or what lies outside it. Double-click a method for its code.',
+        ),
+        row(
+          Dom.el('span', { class: 'swatch' }, Dom.icon('code')),
+          'Code: a function’s lines, or its control flow as a flowchart (switch with the buttons at the top). When the site has coverage, a button shows what the tests ran: how often each line ran, and on the flowchart steps tinted green, amber or red, decisions that saw only some outcomes, and ways never taken dashed red. Right-click the function, double-click it in the inside view, or use the link in Selected. Double-click a step of the flowchart for its code.',
         ),
       ),
       Dom.el('h4', { text: 'Lines' }),
@@ -44,6 +48,10 @@ export class Legend extends Component {
         row(text('hover'), 'Rest the pointer on a line to see what it says and where in the code it happens; click it for every place'),
         row(text('⟳ 2'), 'The status line counts the dependency cycles in the picture: boxes that depend on each other round in a circle. Click it to light each in turn.'),
         row(Dom.el('span', { class: 'swatch' }, Dom.icon('fan-in')), 'Glow, in the filters: boxes glow deeper the more depends on them (fan-in) or the more they depend on (fan-out)'),
+        row(
+          Dom.el('span', { class: 'swatch' }, Dom.icon('complexity')),
+          'Or by what their functions are like: the most complex function in them, how many lines their functions have, and, with a coverage report, how many lines the tests never ran and how risky they are to change (complex code the tests do not run glows red)',
+        ),
       ),
       Dom.el('h4', { text: 'Moving around' }),
       Dom.el(

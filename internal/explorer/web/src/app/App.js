@@ -12,6 +12,9 @@ import { Canvas } from '../ui/Canvas.js';
 import { ContextMenu } from '../ui/ContextMenu.js';
 import { DocModal } from '../ui/DocModal.js';
 import { InsideView } from '../ui/InsideView.js';
+import { CodeView } from '../ui/CodeView.js';
+import { SourceStore } from '../model/SourceStore.js';
+import { FlowchartRenderer } from '../render/FlowchartRenderer.js';
 import { InsideViewBuilder } from '../derive/InsideViewBuilder.js';
 import { ClassAnalysis } from '../derive/ClassAnalysis.js';
 import { LineTip } from '../ui/LineTip.js';
@@ -118,6 +121,14 @@ export class App {
       );
     const tip = new LineTip(doc, graph);
     const save = (blob, name) => this.#download(blob, name);
+    const css = (name) => this.#window.getComputedStyle(doc.documentElement).getPropertyValue(name).trim();
+    const code = new CodeView(get('code'), store, bus, {
+      sources: SourceStore.forPage(doc, this.#window, config.sources === true),
+      makeChart: (container, handlers) => new FlowchartRenderer(cytoscape, elk, container, measure, css, handlers, gestures),
+      window: this.#window,
+      storage,
+      save,
+    });
     const inside = new InsideView(get('inside'), store, bus, {
       builder: insides,
       analysis: new ClassAnalysis(graph),
@@ -125,6 +136,7 @@ export class App {
       layouts: (drawn) => new LayoutSwitcher(this.#insideLayouts(elk, drawn), storage, 'doxythings.inside-layout'),
       makeRenderer: (container, drawn, handlers) => makeRenderer(container, handlers, drawn, 1.25),
       docs,
+      code,
       window: this.#window,
       tip,
       save,
@@ -133,7 +145,7 @@ export class App {
       const entity = graph.entity(id);
       if (entity !== null) inside.open(entity);
     };
-    const menu = new ContextMenu(get('menu'), store, bus, docs, views, inside);
+    const menu = new ContextMenu(get('menu'), store, bus, docs, views, inside, code);
     const toast = new Toast(doc);
     const say = (text) => toast.show(text);
     const canvas = new Canvas(get('canvas'), store, bus, views, engine, makeRenderer, menu, { say, openInside, tip, storage });
@@ -144,6 +156,7 @@ export class App {
     const components = [
       docs,
       inside,
+      code,
       menu,
       canvas,
       saved,
@@ -160,7 +173,7 @@ export class App {
         storage,
       }),
       new TreeView(get('tree'), store, bus, views, menu),
-      new EntityPanel(get('entity'), store, bus, views, docs, storage, inside),
+      new EntityPanel(get('entity'), store, bus, views, docs, storage, inside, code),
       new ExclusionList(get('excluded'), store, bus, get('excluded-summary')),
       new RecipePanel(get('recipe'), store, bus, views, get('recipe-summary')),
       new FilterPanel(get('filters'), store, bus, canvas),
@@ -199,6 +212,14 @@ export class App {
     ).start();
     new AutoSection(get('selected-section'), () => store.selection.ids.length === 0).start(store);
 
+    if (graph.problems.length > 0) {
+      const n = graph.problems.length;
+      const first = graph.problems[0];
+      toast.show(
+        `This graph is incomplete: ${n} file${n === 1 ? '' : 's'} could not be read when it was built, ` +
+          `so some of the code is missing (${first.file}: ${first.message}).`,
+      );
+    }
     if (UrlSync.present(this.#window) && UrlSync.read(this.#window) === null)
       toast.show('The link’s view could not be read, so the default view is shown.');
     new UrlSync(this.#window, store, bus, (text) => toast.show(text)).start();

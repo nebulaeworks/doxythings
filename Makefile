@@ -43,9 +43,12 @@ docs-web:
 test-web:
 	cd internal/explorer/web && node --test test/*.test.js
 
-# smoke-web builds the fixture explorer site and drives it in headless
-# Chromium; screenshots go to build/smoke.
+# smoke-web builds the fixture explorer site, with its code and a small
+# coverage report, and drives it in headless Chromium; screenshots go to
+# build/smoke.
 smoke-web: build
 	bin/doxythings explore --graph internal/explorer/web/testdata/fixture.graph.json \
-		--tagfile internal/explorer/web/testdata/fixture.tag --docs docs -o build/smoke-site
+		--tagfile internal/explorer/web/testdata/fixture.tag --docs docs \
+		--sources testdata/explorer/cpp --coverage internal/explorer/web/testdata/fixture.lcov \
+		-o build/smoke-site
 	node internal/explorer/web/test/smoke.mjs build/smoke-site build/smoke

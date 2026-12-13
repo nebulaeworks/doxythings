@@ -97,6 +97,43 @@ export class WheelGestures {
   }
 
   /**
+   * Take over the scroll wheel and trackpad over a Cytoscape picture:
+   * pinching or Ctrl+scrolling zooms around the pointer; plain scrolling
+   * zooms or pans as meaning decides. The listener sits above Cytoscape's
+   * own and stops the event, so Cytoscape still handles touch screens but
+   * not the wheel. Every picture given to the same gestures follows the
+   * same switch.
+   *
+   * @param {HTMLElement} container The element the picture is drawn in.
+   * @param {function(): ?object} cy Gives the Cytoscape instance, or null
+   * before there is one.
+   */
+  listen(container, cy) {
+    const host = container.parentElement ?? container;
+    host.addEventListener(
+      'wheel',
+      (e) => {
+        const view = cy();
+        if (view === null || !container.contains(e.target)) return;
+        e.preventDefault();
+        e.stopPropagation();
+        view.stop(); // the hand on the wheel wins over a zoom or pan still animating
+        const d = WheelGestures.pixels(e);
+        if (this.meaning(e) === 'pan') {
+          view.panBy({ x: -d.x, y: -d.y });
+          return;
+        }
+        // A pinch sends small steps, a mouse wheel large ones; both scale smoothly.
+        const factor = Math.exp(-d.y * (e.ctrlKey ? 0.01 : 0.002));
+        const level = Math.min(view.maxZoom(), Math.max(view.minZoom(), view.zoom() * factor));
+        const box = container.getBoundingClientRect();
+        view.zoom({ level, renderedPosition: { x: e.clientX - box.left, y: e.clientY - box.top } });
+      },
+      { capture: true, passive: false },
+    );
+  }
+
+  /**
    * What a wheel event means. Until the device is settled, an event that
    * clearly comes from one device settles it.
    *

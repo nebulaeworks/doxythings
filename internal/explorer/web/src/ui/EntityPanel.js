@@ -1,5 +1,6 @@
 import { Component } from './Component.js';
 import { Dom } from './Dom.js';
+import { Measures } from '../derive/Measures.js';
 import { DocText } from './DocText.js';
 import { IconSwitch } from './IconSwitch.js';
 import { RelationSwatch } from './RelationSwatch.js';
@@ -69,6 +70,9 @@ export class EntityPanel extends Component {
   /** Shows a class's inside view, and the lines drawn there. @type {?InsideView} */
   #inside;
 
+  /** Shows a function's code and flowchart. @type {?CodeView} */
+  #code;
+
   /**
    * Create the panel.
    *
@@ -80,12 +84,15 @@ export class EntityPanel extends Component {
    * @param {?Storage} [storage] Where to remember how lists are grouped.
    * @param {?InsideView} [inside] Shows a class's inside view and knows the
    * lines drawn there; null offers none.
+   * @param {?CodeView} [code] Shows a function's code and flowchart; null
+   * offers neither.
    */
-  constructor(root, store, bus, views, docs, storage = null, inside = null) {
+  constructor(root, store, bus, views, docs, storage = null, inside = null, code = null) {
     super(root, store, bus);
     this.#views = views;
     this.#docs = docs;
     this.#inside = inside;
+    this.#code = code;
     this.#storage = storage;
     try {
       this.#showFiltered = storage?.getItem(EntityPanel.SCOPE_KEY) !== 'filtered';
@@ -147,6 +154,7 @@ export class EntityPanel extends Component {
       entity.loc
         ? Dom.el('p', { class: 'muted', text: `${entity.loc.file}:${entity.loc.line}` })
         : null,
+      this.#measures(entity),
       this.#actions(entity),
       this.#overrides(entity),
       this.#relations(entity),
@@ -155,8 +163,28 @@ export class EntityPanel extends Component {
   }
 
   /**
-   * Links to more about an entity: its documentation, and for a class, its
-   * inside view.
+   * What a function's body measures: its complexity, length and coverage.
+   *
+   * @param {Entity} entity The entity.
+   * @return {?HTMLElement} The measures, or null for an entity without a body.
+   */
+  #measures(entity) {
+    const body = Measures.describe(entity);
+    if (body === '') return null;
+    const coverage = Measures.describeCoverage(entity);
+    const untested = entity.coverage !== null && Measures.covered(entity) === 0;
+    return Dom.el(
+      'p',
+      { class: 'entity-measures' },
+      Dom.el('span', { text: body }),
+      coverage ? Dom.el('br') : null,
+      coverage ? Dom.el('span', { class: untested ? 'warn' : '', text: coverage }) : null,
+    );
+  }
+
+  /**
+   * Links to more about an entity: its documentation, for a class its
+   * inside view, and for a function its code.
    *
    * @param {Entity} entity The entity.
    * @return {?HTMLElement} The links, or null when there are none.
@@ -178,6 +206,8 @@ export class EntityPanel extends Component {
     if (entity.doc?.href && this.#docs.available) links.push(link('Documentation', () => this.#docs.open(entity)));
     if (this.#inside?.available(entity))
       links.push(link('Inside view', () => this.#inside.open(entity), 'The calls, reads and writes between its members'));
+    if (this.#code?.available(entity))
+      links.push(link('Code', () => this.#code.open(entity), 'Its code, and its control flow as a flowchart'));
     if (links.length === 0) return null;
     return Dom.el('p', { class: 'entity-actions' }, ...links.flatMap((l, i) => (i === 0 ? [l] : [' · ', l])));
   }

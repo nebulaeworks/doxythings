@@ -121,7 +121,7 @@ export class Canvas extends Component {
     this.#storage = parts.storage ?? null;
     try {
       const saved = this.#storage?.getItem(Canvas.HEAT_KEY);
-      if (Heat.MODES.includes(saved)) this.#heat = saved;
+      if (Heat.available(store.graph).includes(saved)) this.#heat = saved;
     } catch {
       // blocked storage: no glow
     }
@@ -188,19 +188,29 @@ export class Canvas extends Component {
   /**
    * What the boxes glow by.
    *
-   * @return {string} "none", "in" (fan-in) or "out" (fan-out).
+   * @return {string} One of Heat.MODES, such as "none" or "in" (fan-in).
    */
   get heat() {
     return this.#heat;
   }
 
   /**
+   * What the boxes can glow by: the measures needing coverage only when the
+   * graph has it.
+   *
+   * @return {string[]} Modes from Heat.MODES.
+   */
+  get heats() {
+    return Heat.available(this.store.graph);
+  }
+
+  /**
    * Choose what the boxes glow by, and remember it.
    *
-   * @param {string} mode "none", "in" or "out"; anything else is ignored.
+   * @param {string} mode One of heats; anything else is ignored.
    */
   setHeat(mode) {
-    if (!Heat.MODES.includes(mode)) return;
+    if (!this.heats.includes(mode)) return;
     this.#heat = mode;
     try {
       this.#storage?.setItem(Canvas.HEAT_KEY, mode);
@@ -216,16 +226,20 @@ export class Canvas extends Component {
    * @param {View} view The view drawn.
    */
   #showHeat(view) {
-    this.#renderer.underlay(Heat.glows(view, this.#heat));
-    const { values, max } = Heat.measure(view, this.#heat);
+    const graph = this.store.graph;
+    this.#renderer.underlay(Heat.glows(view, this.#heat, graph));
+    const { values, max } = Heat.measure(view, this.#heat, graph);
     this.#heatNote.hidden = this.#heat === 'none';
     if (this.#heat === 'none') return;
     let top = null;
-    for (const [id, v] of values) if (v === max) top = view.node(id);
-    const what = this.#heat === 'in' ? 'depended on' : 'dependent';
+    for (const [id, v] of values) {
+      // Of boxes measuring the same, name the outermost: the one drawn.
+      if (v === max && (top === null || view.node(id).contains(top))) top = view.node(id);
+    }
+    const nothing = this.#heat === 'in' || this.#heat === 'out' ? 'no lines to measure' : 'nothing to measure here';
     this.#heatNote.textContent = top
-      ? ` · glow: deeper is more ${what}; most: ${top.entity.name} (${max})`
-      : ` · glow: no lines to measure`;
+      ? ` · glow: ${Heat.meaning(this.#heat)}; most: ${top.entity.name} (${max})`
+      : ` · glow: ${nothing}`;
   }
 
   /**

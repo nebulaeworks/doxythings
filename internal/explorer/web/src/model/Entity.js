@@ -47,6 +47,31 @@ export class Entity {
   attrs;
 
   /**
+   * Where a function is defined, from its first line to its closing brace,
+   * or null when the graph saw no body.
+   * @type {?{file: string, line: number, endLine: ?number}}
+   */
+  def;
+
+  /** A function body's complexity and deepest nesting, or null. @type {?{complexity: number, depth: number}} */
+  metrics;
+
+  /**
+   * A function body's control flow, for its flowchart: steps with a kind, a
+   * span of text and the steps inside them. See the graph format.
+   * @type {object[]}
+   */
+  flow;
+
+  /**
+   * How much of a function the tests ran, or null when no coverage report
+   * covers it: lines holding code, lines run, calls, and branch outcomes
+   * and those that happened.
+   * @type {?{lines: number, covered: number, calls: number, branches: number, branchesTaken: number}}
+   */
+  coverage;
+
+  /**
    * Create an entity from its entry in the graph file.
    *
    * @param {object} data The entity as written in the graph file.
@@ -65,6 +90,18 @@ export class Entity {
     this.params = (data.params ?? []).map((p) => ({ name: p.name ?? '', type: p.type ?? '' }));
     this.tags = data.tags ?? [];
     this.attrs = data.attrs ?? {};
+    this.def = data.def ?? null;
+    this.metrics = data.metrics ?? null;
+    this.flow = data.flow ?? [];
+    this.coverage = data.coverage
+      ? {
+          lines: data.coverage.lines ?? 0,
+          covered: data.coverage.covered ?? 0,
+          calls: data.coverage.calls ?? 0,
+          branches: data.coverage.branches ?? 0,
+          branchesTaken: data.coverage.branchesTaken ?? 0,
+        }
+      : null;
     Object.freeze(this);
   }
 
