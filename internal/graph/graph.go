@@ -7,10 +7,14 @@
 package graph
 
 import (
+	"crypto/sha1"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"io"
 	"sort"
+	"strings"
 )
 
 /**
@@ -175,8 +179,15 @@ type Entity struct {
 	Access string `json:"access,omitempty"`
 	/** Linkage is external or internal. */
 	Linkage string `json:"linkage,omitempty"`
-	/** Loc is where the entity is defined. */
+	/** Loc is where the entity is declared, or defined when that comes first. */
 	Loc *Location `json:"loc,omitempty"`
+	/**
+	 * Def is where a function is defined, from its first line to its closing
+	 * brace, which may be in another file than Loc: a member function
+	 * declared in its class and defined in a source file. It is absent when
+	 * the graph saw no body.
+	 */
+	Def *Location `json:"def,omitempty"`
 	/** Doc links to documentation. */
 	Doc *Doc `json:"doc,omitempty"`
 	/**
@@ -190,6 +201,73 @@ type Entity struct {
 	Tags []string `json:"tags,omitempty"`
 	/** Attrs are boolean properties such as virtual, static or template. */
 	Attrs map[string]bool `json:"attrs,omitempty"`
+	/** Metrics measure a function's body; absent when the graph saw no body. */
+	Metrics *Metrics `json:"metrics,omitempty"`
+	/** Flow is a function body's control flow, for drawing it as a flowchart. */
+	Flow []FlowStep `json:"flow,omitempty"`
+	/** Coverage is how much of a function the tests ran, when a coverage report was given. */
+	Coverage *Coverage `json:"coverage,omitempty"`
+}
+
+/**
+ * Metrics measure a function's body. Lambdas inside it are left out: they
+ * are functions of their own.
+ */
+type Metrics struct {
+	/**
+	 * Complexity is the cyclomatic complexity: one more than the number of
+	 * decisions, counting each if, loop, case, catch, ?: and && or ||.
+	 */
+	Complexity int `json:"complexity"`
+	/** Depth is the deepest nesting of control statements; an else-if is not deeper. */
+	Depth int `json:"depth"`
+}
+
+/**
+ * FlowStep is one step of a function's control flow. A step's text is not
+ * stored: Span locates it in the source, as byte offsets counted from the
+ * start of the line the function's definition starts on (Entity.Def), so
+ * an edit above the function does not change its flow.
+ *
+ * Kinds, and what their fields hold:
+ *   - "do": statements run in turn; Span covers them.
+ *   - "if": Span is the head, "if (...)"; Body runs when it holds, Else otherwise.
+ *   - "for", "range", "while": Span is the head; Body is the loop's body.
+ *   - "dowhile": Body runs first; Span is the closing "while (...)".
+ *   - "switch": Span is the head; Cases are its "case" steps, in order.
+ *   - "case": Span is the labels, such as "case 1: case 2:"; Body runs on,
+ *     into the next case, unless it ends in a break or return.
+ *   - "try": Span is the keyword; Body is the try block; Cases are its "catch" steps.
+ *   - "catch": Span is the head, "catch (...)"; Body is the handler.
+ *   - "return", "throw", "break", "continue", "goto": leave the normal flow.
+ */
+type FlowStep struct {
+	/** Kind is the kind of step; see above. */
+	Kind string `json:"k"`
+	/** Span is the step's text, as [from, to) offsets; absent when it is not in the function's file. */
+	Span []int `json:"s,omitempty"`
+	/** Body is the steps inside: a branch, a loop's body, a case or a handler. */
+	Body []FlowStep `json:"body,omitempty"`
+	/** Else is the steps an if runs when its condition fails. */
+	Else []FlowStep `json:"else,omitempty"`
+	/** Cases are a switch's cases or a try's handlers. */
+	Cases []FlowStep `json:"cases,omitempty"`
+}
+
+/**
+ * Coverage is how much of a function a test run executed.
+ */
+type Coverage struct {
+	/** Lines is how many of the function's lines hold code. */
+	Lines int `json:"lines"`
+	/** Covered is how many of those ran. */
+	Covered int `json:"covered"`
+	/** Calls is how many times the function was called, when the report says. */
+	Calls int `json:"calls,omitempty"`
+	/** Branches is how many branch outcomes the function has, when the report says. */
+	Branches int `json:"branches,omitempty"`
+	/** BranchesTaken is how many of those happened. */
+	BranchesTaken int `json:"branchesTaken,omitempty"`
 }
 
 /**
@@ -245,7 +323,117 @@ type Graph struct {
 	Entities []Entity `json:"entities"`
 	/** Relations lists every relation. */
 	Relations []Relation `json:"relations"`
+	/** Inputs records what the graph was built from, to tell when it is stale. */
+	Inputs *Inputs `json:"inputs,omitempty"`
+	/**
+	 * Coverage holds a test coverage report's line counts, when one was
+	 * attached. Adapters never write it: it describes a test run, not the
+	 * code, so it is added when the explorer is built.
+	 */
+	Coverage *CoverageReport `json:"coverage,omitempty"`
 }
+
+/**
+ * CoverageReport is the part of a coverage report the explorer shows beside
+ * the code.
+ */
+type CoverageReport struct {
+	/** Format is the report's format: "lcov" or "gcovr". */
+	Format string `json:"format"`
+	/**
+	 * Lines maps each file with a function in the graph to its lines that
+	 * hold code, as [line, times run] pairs in line order.
+	 */
+	Lines map[string][][2]int `json:"lines"`
+	/**
+	 * Branches maps the same files to their lines with branches, as
+	 * [line, outcomes, outcomes that happened] triples in line order.
+	 */
+	Branches map[string][][3]int `json:"branches,omitempty"`
+}
+
+/**
+ * Inputs records what a graph was built from: enough to tell, without
+ * building it again, whether the code has changed since. Paths are relative
+ * to the project root.
+ */
+type Inputs struct {
+	/**
+	 * Fingerprint digests Toolchain, Units and Files; two graphs built from
+	 * the same inputs have the same fingerprint.
+	 */
+	Fingerprint string `json:"fingerprint"`
+	/** Toolchain names the compiler that read the code, e.g. "clang version 19.1.0". */
+	Toolchain string `json:"toolchain"`
+	/**
+	 * Units maps each translation unit to a digest of its compiler options,
+	 * with machine-specific directories taken out.
+	 */
+	Units map[string]string `json:"units"`
+	/**
+	 * Files maps every project file the compiler read to its git blob id,
+	 * the id git gives the same content.
+	 */
+	Files map[string]string `json:"files"`
+	/**
+	 * Problems lists the units that could not be read completely. A graph
+	 * with problems is incomplete: some of the code is missing from it.
+	 */
+	Problems []Problem `json:"problems,omitempty"`
+}
+
+/**
+ * Problem is a translation unit the adapter could not read completely.
+ */
+type Problem struct {
+	/** File is the unit. */
+	File string `json:"file"`
+	/** Message says what went wrong, usually the compiler's first error. */
+	Message string `json:"message"`
+}
+
+/**
+ * BlobID returns the id git gives a file with this content, so a graph's
+ * inputs can be compared with a git tree without reading the files.
+ *
+ * @param data The file's content.
+ * @return The id, as 40 hexadecimal digits.
+ */
+func BlobID(data []byte) string {
+	h := sha1.New()
+	fmt.Fprintf(h, "blob %d\x00", len(data))
+	h.Write(data)
+	return hex.EncodeToString(h.Sum(nil))
+}
+
+/**
+ * Digest computes the fingerprint of the toolchain, units and files.
+ *
+ * @return The fingerprint, as "sha256:" and 64 hexadecimal digits.
+ */
+func (in *Inputs) Digest() string {
+	h := sha256.New()
+	fmt.Fprintf(h, "toolchain\x00%s\x00", in.Toolchain)
+	for _, m := range []map[string]string{in.Units, in.Files} {
+		keys := make([]string, 0, len(m))
+		for k := range m {
+			keys = append(keys, k)
+		}
+		sort.Strings(keys)
+		for _, k := range keys {
+			fmt.Fprintf(h, "%s\x00%s\x00", k, m[k])
+		}
+		h.Write([]byte{1})
+	}
+	return "sha256:" + hex.EncodeToString(h.Sum(nil))
+}
+
+/**
+ * Incomplete says whether some of the code could not be read.
+ *
+ * @return True when there are problems.
+ */
+func (in *Inputs) Incomplete() bool { return in != nil && len(in.Problems) > 0 }
 
 /**
  * CoreRelationKinds returns the relation kinds every adapter may use.
@@ -319,7 +507,8 @@ func (g *Graph) Validate() error {
 
 /**
  * Sort puts entities and relations in a deterministic order, so the same
- * code always yields the same file.
+ * code always yields the same file. Relations that share their ends, kind
+ * and certainty are told apart by their detail, then their sites.
  */
 func (g *Graph) Sort() {
 	sort.Slice(g.Entities, func(i, j int) bool {
@@ -340,8 +529,49 @@ func (g *Graph) Sort() {
 		if a.Kind != b.Kind {
 			return a.Kind < b.Kind
 		}
-		return a.Certainty < b.Certainty
+		if a.Certainty != b.Certainty {
+			return a.Certainty < b.Certainty
+		}
+		if da, db := detailKey(a.Detail), detailKey(b.Detail); da != db {
+			return da < db
+		}
+		return siteKey(a.Sites) < siteKey(b.Sites)
 	})
+}
+
+/**
+ * detailKey flattens a relation's detail into a string that sorts the same
+ * on every run.
+ *
+ * @param d The detail.
+ * @return The flattened form.
+ */
+func detailKey(d map[string]string) string {
+	keys := make([]string, 0, len(d))
+	for k := range d {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	var b strings.Builder
+	for _, k := range keys {
+		fmt.Fprintf(&b, "%s=%s\x00", k, d[k])
+	}
+	return b.String()
+}
+
+/**
+ * siteKey flattens a relation's sites, the last tie-breaker between
+ * relations that differ in nothing else.
+ *
+ * @param sites The sites.
+ * @return The flattened form.
+ */
+func siteKey(sites []Site) string {
+	var b strings.Builder
+	for _, s := range sites {
+		fmt.Fprintf(&b, "%s:%09d\x00", s.File, s.Line)
+	}
+	return b.String()
 }
 
 /**

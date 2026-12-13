@@ -99,3 +99,38 @@ func TestReadRejectsGarbage(t *testing.T) {
 		t.Error("expected an error")
 	}
 }
+
+/**
+ * TestSortTellsDetailApart checks that relations differing only in their
+ * detail or sites are written in the same order whatever order they were
+ * found in.
+ */
+func TestSortTellsDetailApart(t *testing.T) {
+	rel := func(role string, line int) Relation {
+		return Relation{Kind: "uses-type", From: "c:ns::B", To: "c:ns::A", Weight: 1, Certainty: Exact,
+			Detail: map[string]string{"role": role}, Sites: []Site{{File: "b.h", Line: line}}}
+	}
+	write := func(rels ...Relation) string {
+		g := sample()
+		g.Relations = rels
+		var buf bytes.Buffer
+		if err := g.Write(&buf); err != nil {
+			t.Fatal(err)
+		}
+		return buf.String()
+	}
+	a, b, c := rel("return", 3), rel("local", 9), rel("local", 4)
+	if write(a, b, c) != write(c, b, a) || write(b, a, c) != write(a, c, b) {
+		t.Error("the order depends on the order the relations were found in")
+	}
+}
+
+/**
+ * TestBlobID checks that BlobID agrees with git hash-object.
+ */
+func TestBlobID(t *testing.T) {
+	// git hash-object of "hello\n".
+	if got := BlobID([]byte("hello\n")); got != "ce013625030ba8dba906f756967f9e9ca394464a" {
+		t.Errorf("BlobID = %s", got)
+	}
+}

@@ -76,6 +76,8 @@ type tuResult struct {
 	Unresolved []string
 	/** Notes are the comments and parameter names of function declarations. */
 	Notes []docNote
+	/** Bodies are the function definitions the unit contains. */
+	Bodies []bodyRec
 }
 
 /**
@@ -285,6 +287,8 @@ type Builder struct {
 	pend []pending
 	/** unresolved is the set of distinct unresolved call positions. */
 	unresolved map[string]bool
+	/** bodies are the function definitions, by entity key; the first seen wins. */
+	bodies map[string]bodyRec
 }
 
 /**
@@ -294,7 +298,8 @@ type Builder struct {
  * @return The builder.
  */
 func NewBuilder(cfg *Config) *Builder {
-	return &Builder{cfg: cfg, entities: map[string]*entityRec{}, rels: map[relKey]*relAccum{}, unresolved: map[string]bool{}}
+	return &Builder{cfg: cfg, entities: map[string]*entityRec{}, rels: map[relKey]*relAccum{}, unresolved: map[string]bool{},
+		bodies: map[string]bodyRec{}}
 }
 
 /**
@@ -330,6 +335,11 @@ func (b *Builder) Merge(tu *tuResult) {
 	b.notes = append(b.notes, tu.Notes...)
 	for _, p := range tu.Unresolved {
 		b.unresolved[p] = true
+	}
+	for _, d := range tu.Bodies {
+		if _, ok := b.bodies[d.Key]; !ok {
+			b.bodies[d.Key] = d
+		}
 	}
 }
 
@@ -445,6 +455,11 @@ func (b *Builder) Finish() (*graph.Graph, int) {
 	for k, notes := range byKey {
 		if rec := b.entities[k]; rec != nil {
 			applyNotes(&rec.Entity, notes)
+		}
+	}
+	for k, d := range b.bodies {
+		if rec := b.entities[k]; rec != nil {
+			d.apply(&rec.Entity)
 		}
 	}
 	b.addOverrides()

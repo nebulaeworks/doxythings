@@ -22,12 +22,20 @@ type Options struct {
 	 * a "Show documentation" action. Empty means there is none.
 	 */
 	DocBase string
+	/**
+	 * Sources maps project files, by the paths the graph uses, to their
+	 * text, for the code view. They are written to sources.js, which the
+	 * page loads only when the code is first shown. Empty means the site
+	 * has no code to show.
+	 */
+	Sources map[string]string
 }
 
 /**
  * Write writes the explorer site into a directory: the page, the bundled
- * script, the stylesheet, the vendored libraries with their licences, and the
- * graph as a script that assigns a global (so the page loads from file://).
+ * script, the stylesheet, the vendored libraries with their licences, the
+ * graph as a script that assigns a global (so the page loads from file://),
+ * and the source files, when given, as another such script.
  * Every URL in the site is relative and no name starts with an underscore, so
  * it works under a project sub-path on GitHub Pages and GitLab Pages.
  *
@@ -52,6 +60,15 @@ func Write(dir string, g *graph.Graph, opts Options) ([]string, error) {
 		"explorer.js": []byte(script),
 		"graph.js":    data,
 		".nojekyll":   {},
+	}
+	if len(opts.Sources) > 0 {
+		src, err := json.Marshal(opts.Sources)
+		if err != nil {
+			return nil, err
+		}
+		files["sources.js"] = []byte(fmt.Sprintf("window.DOXYTHINGS_SOURCES = %s;\n", src))
+	} else if err := os.Remove(filepath.Join(dir, "sources.js")); err != nil && !os.IsNotExist(err) {
+		return nil, err // an old site's code must not be shown beside a new graph
 	}
 	for name, src := range map[string]string{"index.html": "web/index.html", "explorer.css": "web/style.css"} {
 		if files[name], err = fs.ReadFile(webFiles, src); err != nil {
@@ -99,7 +116,7 @@ func graphScript(g *graph.Graph, opts Options) ([]byte, error) {
 	if base != "" && !strings.HasSuffix(base, "/") {
 		base += "/"
 	}
-	config, err := json.Marshal(map[string]string{"docBase": base})
+	config, err := json.Marshal(map[string]any{"docBase": base, "sources": len(opts.Sources) > 0})
 	if err != nil {
 		return nil, err
 	}

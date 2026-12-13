@@ -20,8 +20,14 @@ type Pos struct {
 	File string
 	/** Line is the 1-based line. */
 	Line int
-	/** Col is the 1-based column. */
+	/** Col is the 1-based column, in bytes. */
 	Col int
+	/** Offset is the byte offset from the start of the file. */
+	Offset int
+	/** TokLen is the length of the token there, in bytes. */
+	TokLen int
+	/** Macro marks a position inside a macro expansion, at the macro's use. */
+	Macro bool
 }
 
 /**
@@ -73,6 +79,10 @@ type rawLoc struct {
 	Line int `json:"line"`
 	/** Col is the column. */
 	Col int `json:"col"`
+	/** Offset is the byte offset from the start of the file. */
+	Offset int `json:"offset"`
+	/** TokLen is the length of the token there. */
+	TokLen int `json:"tokLen"`
 	/** SpellingLoc is where a macro's text is written. */
 	SpellingLoc *rawLoc `json:"spellingLoc"`
 	/** ExpansionLoc is where a macro is used. */
@@ -116,6 +126,8 @@ type Node struct {
 	Virtual bool `json:"virtual"`
 	/** Pure marks a pure virtual method. */
 	Pure bool `json:"pure"`
+	/** HasElse marks an if statement with an else branch. */
+	HasElse bool `json:"hasElse"`
 	/** Constexpr marks a constexpr function. */
 	Constexpr bool `json:"constexpr"`
 	/** PreviousDecl is the id of the earlier declaration of the same entity. */
@@ -194,7 +206,9 @@ func (s *locState) resolve(r *rawLoc) Pos {
 	}
 	if r.SpellingLoc != nil || r.ExpansionLoc != nil {
 		s.resolve(r.SpellingLoc)
-		return s.resolve(r.ExpansionLoc)
+		p := s.resolve(r.ExpansionLoc)
+		p.Macro = true
+		return p
 	}
 	if r.File != "" {
 		s.file = r.File
@@ -202,7 +216,7 @@ func (s *locState) resolve(r *rawLoc) Pos {
 	if r.Line != 0 {
 		s.line = r.Line
 	}
-	return Pos{File: s.file, Line: s.line, Col: r.Col}
+	return Pos{File: s.file, Line: s.line, Col: r.Col, Offset: r.Offset, TokLen: r.TokLen}
 }
 
 /**

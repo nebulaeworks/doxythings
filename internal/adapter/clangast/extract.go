@@ -73,6 +73,8 @@ type extractor struct {
 	jobs []bodyJob
 	/** dir is the compilation directory, which relative paths are relative to. */
 	dir string
+	/** sources caches the files function bodies are read from, by clang's name. */
+	sources map[string][]byte
 }
 
 /**
@@ -83,7 +85,8 @@ type extractor struct {
  * @return The extractor.
  */
 func newExtractor(cfg *Config, dir string) *extractor {
-	return &extractor{cfg: cfg, dir: dir, res: &tuResult{}, ids: map[string]string{}, scopes: map[string]scopeFrame{}, kinds: map[string]string{}}
+	return &extractor{cfg: cfg, dir: dir, res: &tuResult{}, ids: map[string]string{}, scopes: map[string]scopeFrame{}, kinds: map[string]string{},
+		sources: map[string][]byte{}}
 }
 
 /**
@@ -478,6 +481,9 @@ func (x *extractor) function(n *Node, sc scopeFrame, forceKey string, cert strin
 		note.Body = note.Body || (c != nil && c.Kind == "CompoundStmt")
 	}
 	x.res.Notes = append(x.res.Notes, note)
+	if note.Body && cert != graph.Instantiated {
+		x.definition(n, key)
+	}
 	for _, c := range n.Inner {
 		if c != nil && (c.Kind == "CompoundStmt" || c.Kind == "CXXCtorInitializer") {
 			x.jobs = append(x.jobs, bodyJob{node: n, key: key, cert: cert, scope: sc.qname})

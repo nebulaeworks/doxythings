@@ -1,7 +1,6 @@
 package clangast
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -71,7 +70,7 @@ type CompileCommand struct {
 type Stats struct {
 	/** Units is how many translation units were attempted. */
 	Units int
-	/** Failed is how many ended with a non-zero clang exit and no output. */
+	/** Failed is how many could not be read completely; see Errors. */
 	Failed int
 	/** Bytes is the total JSON read from clang. */
 	Bytes int64
@@ -223,53 +222,144 @@ func (c *countingReader) Read(p []byte) (int, error) {
 }
 
 /**
+ * unitRun is what reading one translation unit produced.
+ */
+type unitRun struct {
+	/** res is the unit's contribution, or nil when clang produced nothing. */
+	res *tuResult
+	/** bytes is the amount of JSON read. */
+	bytes int64
+	/** docs is the number of AST documents read. */
+	docs int
+	/** deps are the files clang read, as it named them. */
+	deps []string
+	/** problem says why the unit could not be read completely, or is "". */
+	problem string
+}
+
+/**
  * runUnit runs clang over one translation unit and extracts its graph
- * contribution.
+ * contribution. A unit with compile errors still yields what clang could
+ * read, but is reported as a problem: the graph is missing some of it.
  *
  * @param ctx Cancels the run.
  * @param cc The translation unit.
  * @param cfg The adapter configuration.
- * @return The unit's results, the bytes and documents read, and any error;
- * results are returned even when clang exited non-zero, since the AST of
- * code with errors is still useful.
+ * @return What the run produced.
  */
-func runUnit(ctx context.Context, cc CompileCommand, cfg *Config) (*tuResult, int64, int, error) {
+func runUnit(ctx context.Context, cc CompileCommand, cfg *Config) unitRun {
 	clang := cfg.Clang
 	if clang == "" {
 		clang = "clang++"
 	}
-	cmd := exec.CommandContext(ctx, clang, dumpArgs(cc, cfg)...)
+	depFile, err := os.CreateTemp("", "doxythings-*.d")
+	if err != nil {
+		return unitRun{problem: err.Error()}
+	}
+	depFile.Close()
+	defer os.Remove(depFile.Name())
+	args := append(dumpArgs(cc, cfg), "-MD", "-MF", depFile.Name())
+	cmd := exec.CommandContext(ctx, clang, args...)
 	cmd.Dir = cc.Directory
 	var errTail tail
 	cmd.Stderr = &errTail
 	stdout, err := cmd.StdoutPipe()
 	if err != nil {
-		return nil, 0, 0, err
+		return unitRun{problem: err.Error()}
 	}
 	if err := cmd.Start(); err != nil {
-		return nil, 0, 0, err
+		return unitRun{problem: err.Error()}
 	}
 	cr := &countingReader{r: stdout}
 	x := newExtractor(cfg, cc.Directory)
-	docs := 0
+	run := unitRun{}
 	decodeErr := Decode(cr, func(n *Node) error {
-		docs++
+		run.docs++
 		x.Document(n)
 		return nil
 	})
+	io.Copy(io.Discard, stdout) // let clang finish if decoding stopped early
 	waitErr := cmd.Wait()
-	if decodeErr != nil {
-		return x.res, cr.n, docs, fmt.Errorf("%s: decoding AST: %w", cc.File, decodeErr)
+	run.bytes = cr.n
+	if data, err := os.ReadFile(depFile.Name()); err == nil {
+		run.deps = parseDeps(string(data))
 	}
-	if waitErr != nil && docs == 0 {
-		return nil, cr.n, 0, fmt.Errorf("%s: %w: %s", cc.File, waitErr, bytes.TrimSpace(errTail.buf))
+	switch {
+	case decodeErr != nil:
+		run.problem = "decoding the AST: " + decodeErr.Error()
+	case waitErr != nil:
+		run.problem = firstError(errTail.buf, waitErr)
 	}
-	return x.res, cr.n, docs, nil
+	if run.docs > 0 || decodeErr == nil && waitErr == nil {
+		run.res = x.res
+	}
+	return run
+}
+
+/**
+ * firstError picks the compiler's first error message from its output.
+ *
+ * @param stderr The end of the compiler's error output.
+ * @param err The exit error, used when no message is found.
+ * @return The message.
+ */
+func firstError(stderr []byte, err error) string {
+	for _, line := range strings.Split(string(stderr), "\n") {
+		if strings.Contains(line, "error:") {
+			return strings.TrimSpace(line)
+		}
+	}
+	if msg := strings.TrimSpace(string(stderr)); msg != "" {
+		return msg
+	}
+	return err.Error()
+}
+
+/**
+ * parseDeps reads the file list of a make-style dependency file, as written
+ * by clang's -MD option: "target: dep dep \" with escaped spaces.
+ *
+ * @param s The dependency file's content.
+ * @return The files, in the order listed.
+ */
+func parseDeps(s string) []string {
+	s = strings.ReplaceAll(s, "\\\r\n", " ")
+	s = strings.ReplaceAll(s, "\\\n", " ")
+	if i := strings.Index(s, ": "); i >= 0 {
+		s = s[i+2:]
+	}
+	var out []string
+	var cur strings.Builder
+	for i := 0; i < len(s); i++ {
+		c := s[i]
+		switch {
+		case c == '\\' && i+1 < len(s) && (s[i+1] == ' ' || s[i+1] == '#'):
+			cur.WriteByte(s[i+1])
+			i++
+		case c == '$' && i+1 < len(s) && s[i+1] == '$':
+			cur.WriteByte('$')
+			i++
+		case c == ' ' || c == '\t' || c == '\n' || c == '\r':
+			if cur.Len() > 0 {
+				out = append(out, cur.String())
+				cur.Reset()
+			}
+		default:
+			cur.WriteByte(c)
+		}
+	}
+	if cur.Len() > 0 {
+		out = append(out, cur.String())
+	}
+	return out
 }
 
 /**
  * Build runs clang over every translation unit and merges the results into
- * one graph.
+ * one graph. The units run in parallel but are merged in the order of their
+ * file names, so the graph does not depend on which finished first. The
+ * graph's Inputs record what it was read from, and every unit that could
+ * not be read completely.
  *
  * @param ctx Cancels the build.
  * @param cmds The translation units.
@@ -282,37 +372,53 @@ func Build(ctx context.Context, cmds []CompileCommand, cfg *Config) (*graph.Grap
 	if jobs <= 0 {
 		jobs = runtime.NumCPU()
 	}
-	b := NewBuilder(cfg)
-	st := Stats{Units: len(cmds)}
-	var mu sync.Mutex
-	work := make(chan CompileCommand)
+	units := sortedUnits(cmds)
+	runs := make([]unitRun, len(units))
+	work := make(chan int)
 	var wg sync.WaitGroup
 	for i := 0; i < jobs; i++ {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			for cc := range work {
-				res, n, docs, err := runUnit(ctx, cc, cfg)
-				if res != nil {
-					b.Merge(res)
-				}
-				mu.Lock()
-				st.Bytes += n
-				st.Documents += docs
-				if err != nil {
-					st.Failed++
-					st.Errors = append(st.Errors, err.Error())
-				}
-				mu.Unlock()
+			for i := range work {
+				runs[i] = runUnit(ctx, units[i], cfg)
 			}
 		}()
 	}
-	for _, cc := range cmds {
-		work <- cc
+	for i := range units {
+		work <- i
 	}
 	close(work)
 	wg.Wait()
+
+	b := NewBuilder(cfg)
+	st := Stats{Units: len(units)}
+	in := &graph.Inputs{Toolchain: Toolchain(cfg.Clang), Files: map[string]string{}}
+	digests := map[string][]string{}
+	for i, run := range runs {
+		cc := units[i]
+		if run.res != nil {
+			b.Merge(run.res)
+		}
+		st.Bytes += run.bytes
+		st.Documents += run.docs
+		file := relToRoot(cfg.Root, cc.Directory, cc.File)
+		digests[file] = append(digests[file], UnitDigest(cc, cfg))
+		for _, d := range run.deps {
+			if rel := relToRoot(cfg.Root, cc.Directory, d); rel != "" && in.Files[rel] == "" {
+				in.Files[rel] = fileBlob(filepath.Join(cfg.Root, rel))
+			}
+		}
+		if run.problem != "" {
+			st.Failed++
+			st.Errors = append(st.Errors, file+": "+run.problem)
+			in.Problems = append(in.Problems, graph.Problem{File: file, Message: run.problem})
+		}
+	}
 	g, unresolved := b.Finish()
+	in.Units = combineDigests(digests)
+	in.Fingerprint = in.Digest()
+	g.Inputs = in
 	st.Unresolved = unresolved
 	g.Generator.Version = "dev"
 	st.Elapsed = time.Since(start)

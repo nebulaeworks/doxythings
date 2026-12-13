@@ -74,3 +74,35 @@ func TestWriteSite(t *testing.T) {
 		}
 	}
 }
+
+/**
+ * TestWriteSources checks that the code is written as its own script, said
+ * to be there in the configuration, and removed when the site is written
+ * again without it.
+ *
+ * @param t The test.
+ */
+func TestWriteSources(t *testing.T) {
+	dir := t.TempDir()
+	src := map[string]string{"a.cpp": "int f() { return \"</script>\"[0]; }\n"}
+	if _, err := Write(dir, fixtureGraph(t), Options{Sources: src}); err != nil {
+		t.Fatal(err)
+	}
+	data, err := os.ReadFile(filepath.Join(dir, "sources.js"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.HasPrefix(string(data), "window.DOXYTHINGS_SOURCES = {\"a.cpp\":") {
+		t.Errorf("sources.js starts %.60q", data)
+	}
+	graphJS, _ := os.ReadFile(filepath.Join(dir, "graph.js"))
+	if !strings.Contains(string(graphJS), `"sources":true`) {
+		t.Error("the configuration does not say the code is there")
+	}
+	if _, err := Write(dir, fixtureGraph(t), Options{}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "sources.js")); !os.IsNotExist(err) {
+		t.Error("an old sources.js was left beside a site without code")
+	}
+}
