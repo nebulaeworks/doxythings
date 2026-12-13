@@ -75,10 +75,9 @@ func describe(g *graph.Graph) []string {
  * TestFixtureRelations checks every relation the adapter finds in the
  * fixture against the answer worked out by hand from fixture.cpp.
  *
- * Known limitation: a non-const member call on a standard-library member,
- * such as shapes_.push_back in Canvas::add, is seen as a read of the member,
- * not a write, because clang's JSON does not describe the standard library's
- * methods.
+ * A non-const member call on a field, such as shapes_.push_back in
+ * Canvas::add, is a possible write: clang marks calls to const member
+ * functions, so the others may change the field.
  *
  * @param t The test.
  */
@@ -131,6 +130,7 @@ func TestFixtureRelations(t *testing.T) {
 		"uses-type shapes::render -> shapes::Canvas [role=param]",
 		"uses-type shapes::render -> shapes::Label [role=param]",
 		"writes shapes::(anonymous)::bump -> shapes::(anonymous)::counter",
+		"writes shapes::Canvas::add -> shapes::Canvas::shapes_ [via=call] (possible)",
 		"writes shapes::Canvas::bind -> shapes::Canvas::bound_",
 		"writes shapes::Canvas::observe -> shapes::Canvas::watched_",
 		"writes shapes::Canvas::setLabel -> shapes::Canvas::label_",
@@ -277,5 +277,48 @@ func TestApplyNotes(t *testing.T) {
 	applyNotes(&inline, []docNote{{Doc: header, File: "f.h", Body: true}})
 	if inline.Doc.Brief != "Adds." || inline.Doc.Internal != "" {
 		t.Errorf("a definition in the same file is the description: %+v", inline.Doc)
+	}
+}
+
+/**
+ * TestPossibleWrites checks what counts as a call that may change a field:
+ * a non-const member function called on it, on a member of it, or the field
+ * handed to a reference that is not const, as std::move does; but not a
+ * const member function, a const reference, a copy, or the pointer a call
+ * goes through (what it points to may change).
+ *
+ * @param t The test.
+ */
+func TestPossibleWrites(t *testing.T) {
+	if _, err := exec.LookPath("clang++"); err != nil {
+		t.Skip("clang++ is not installed")
+	}
+	dir, err := filepath.Abs("../../../testdata/explorer/cpp")
+	if err != nil {
+		t.Fatal(err)
+	}
+	cc := CompileCommand{Directory: dir, File: filepath.Join(dir, "writes.cpp"),
+		Arguments: []string{"clang++", "-std=c++20", "-c", "writes.cpp", "-o", "writes.o"}}
+	g, st := Build(context.Background(), []CompileCommand{cc}, DefaultConfig("writes", dir))
+	if st.Failed != 0 {
+		t.Fatalf("clang failed: %v", st.Errors)
+	}
+	var got []string
+	for _, d := range describe(g) {
+		if strings.HasPrefix(d, "writes ") {
+			got = append(got, d)
+		}
+	}
+	want := []string{
+		"writes writes::Box::fill -> writes::Box::items_ [via=call] (possible)",
+		"writes writes::Box::give -> writes::Box::items_ [via=call] (possible)",
+		"writes writes::Box::nest -> writes::Box::inner_ [via=call] (possible)",
+		"writes writes::Box::nest -> writes::Inner::list [via=call] (possible)",
+		"writes writes::Box::quiet -> writes::Inner::list [via=call] (possible)", // the pointee, not target_
+		"writes writes::Box::reset -> writes::Box::count_",
+		"writes writes::Box::swap -> writes::Box::count_ [via=call] (possible)",
+	}
+	if strings.Join(got, "\n") != strings.Join(want, "\n") {
+		t.Errorf("writes differ\n got:\n%s\nwant:\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
 	}
 }

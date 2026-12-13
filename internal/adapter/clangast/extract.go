@@ -30,6 +30,13 @@ const (
 	modeRead = 1
 	/** modeWrite means the value is assigned. */
 	modeWrite = 2
+	/**
+	 * modeMaybeWrite means a non-const member function is called on the
+	 * value, which may change it.
+	 */
+	modeMaybeWrite = 4
+	/** modeWrites is every mode that changes the value. */
+	modeWrites = modeWrite | modeMaybeWrite
 )
 
 /**
@@ -666,12 +673,14 @@ func (x *extractor) visit(n *Node, owner, cert, scope string, mode int) {
 		if len(in) > 0 {
 			if m := unwrap(in[0]); m != nil && m.Kind == "MemberExpr" {
 				x.callTo(m.ReferencedMemberDecl, owner, cert, n.Pos)
-				each(m.Inner, modeRead)
+				each(m.Inner, objectMode(m.Inner, m.IsArrow))
 			} else {
 				x.unresolved(n.Pos)
 				x.visit(in[0], owner, cert, scope, modeRead)
 			}
-			each(in[1:], modeRead)
+			for _, a := range in[1:] {
+				x.visit(a, owner, cert, scope, argMode(a))
+			}
 		}
 		return
 	case "CXXOperatorCallExpr":
@@ -684,7 +693,12 @@ func (x *extractor) visit(n *Node, owner, cert, scope string, mode int) {
 		return
 	case "MemberExpr":
 		x.access(n.ReferencedMemberDecl, owner, cert, mode, n.Pos)
-		each(in, modeRead)
+		// Changing a.b changes a, unless a is reached through a pointer.
+		if n.IsArrow {
+			each(in, modeRead)
+		} else {
+			each(in, modeRead|mode&modeWrites)
+		}
 		return
 	case "CXXNewExpr":
 		x.creates(n.Type.Text(), owner, cert, scope, n.Pos, "new")
@@ -735,8 +749,25 @@ func (x *extractor) call(n *Node, owner, cert, scope string) {
 		x.visit(n.Inner[0], owner, cert, scope, modeRead)
 	}
 	for _, a := range n.Inner[1:] {
-		x.visit(a, owner, cert, scope, modeRead)
+		x.visit(a, owner, cert, scope, argMode(a))
 	}
+}
+
+/**
+ * argMode works out what a call may do to one of its arguments. A variable
+ * or field passed as it is, with no conversion around it, is bound to a
+ * reference that is not const (passing by value, or by const reference,
+ * always shows a conversion in clang's tree), so the call may change it, as
+ * std::move or a swap does.
+ *
+ * @param a The argument expression.
+ * @return modeRead, with modeMaybeWrite when the call may change it.
+ */
+func argMode(a *Node) int {
+	if a != nil && (a.Kind == "MemberExpr" || a.Kind == "DeclRefExpr") {
+		return modeRead | modeMaybeWrite
+	}
+	return modeRead
 }
 
 /**
@@ -764,9 +795,35 @@ func (x *extractor) operatorCall(n *Node, owner, cert, scope string) {
 			if name != "operator=" {
 				mode |= modeRead
 			}
+		} else if i == 0 {
+			mode = objectMode(n.Inner[1:2], false)
 		}
 		x.visit(a, owner, cert, scope, mode)
 	}
+}
+
+/**
+ * objectMode works out what a member function call does to the object it is
+ * called on. Clang marks a call to a const member function by converting the
+ * object to const (a NoOp cast); without that mark the function may change
+ * the object. An object reached through a pointer is not itself changed.
+ *
+ * @param object The object expression, as the only element, or none.
+ * @param arrow Whether the object is reached through ->.
+ * @return modeRead, with modeMaybeWrite when the call may change the object.
+ */
+func objectMode(object []*Node, arrow bool) int {
+	if arrow || len(object) == 0 || object[0] == nil {
+		return modeRead
+	}
+	o := object[0]
+	if o.Kind == "ImplicitCastExpr" && o.CastKind == "NoOp" && o.Type != nil && strings.HasPrefix(o.Type.QualType, "const ") {
+		return modeRead
+	}
+	if o.Type != nil && strings.HasPrefix(o.Type.QualType, "const ") {
+		return modeRead
+	}
+	return modeRead | modeMaybeWrite
 }
 
 /**
@@ -816,7 +873,8 @@ func isCallable(kind string) bool {
  * @param id The variable's clang id.
  * @param owner The accessing function's key.
  * @param cert The certainty.
- * @param mode modeRead and/or modeWrite.
+ * @param mode modeRead, modeWrite and/or modeMaybeWrite; a possible write
+ *        is recorded with certainty possible and via=call.
  * @param pos Where the access is.
  */
 func (x *extractor) access(id, owner, cert string, mode int, pos Pos) {
@@ -829,6 +887,8 @@ func (x *extractor) access(id, owner, cert string, mode int, pos Pos) {
 	}
 	if mode&modeWrite != 0 {
 		x.rel("writes", owner, to, cert, nil, pos)
+	} else if mode&modeMaybeWrite != 0 {
+		x.rel("writes", owner, to, graph.Possible, map[string]string{"via": "call"}, pos)
 	}
 }
 

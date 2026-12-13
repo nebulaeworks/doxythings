@@ -11,9 +11,9 @@ import (
  * turns it into the graph's language-neutral form: a brief, details,
  * parameters, return value, exceptions and notes. Text keeps a light markup
  * any viewer can show: paragraphs separated by blank lines, `inline code` in
- * backticks and code blocks fenced with ```.
+ * backticks and code blocks fenced with three backticks.
  *
- * The brief is the text of a @brief command when there is one, else the
+ * The brief is the text of a \@brief command when there is one, else the
  * first sentence of the first paragraph, as Doxygen's JAVADOC_AUTOBRIEF reads
  * it; the rest of the paragraphs are the details.
  *
@@ -97,7 +97,7 @@ func docOf(n *Node) *graph.Doc {
 
 /**
  * verbatimText turns the raw lines of a verbatim block, such as the text
- * after @internal, into paragraphs: lines run together, and blank lines
+ * after \@internal, into paragraphs: lines run together, and blank lines
  * separate paragraphs.
  *
  * @param v The block.
@@ -172,7 +172,7 @@ func docAsText(d *graph.Doc) string {
 
 /**
  * inlineText joins the text of a paragraph: plain text, inline commands
- * such as @c and @p (code ones in backticks), and nothing of HTML tags.
+ * such as \@c and \@p (code ones in backticks), and nothing of HTML tags.
  *
  * @param p The paragraph.
  * @return The text with its spacing tidied, or "".
@@ -203,7 +203,7 @@ func inlineText(p *Node) string {
 }
 
 /**
- * blockText joins the paragraphs inside a block command such as @param.
+ * blockText joins the paragraphs inside a block command such as \@param.
  *
  * @param b The command.
  * @return The text.
@@ -221,7 +221,7 @@ func blockText(b *Node) string {
 }
 
 /**
- * codeBlock turns a verbatim block, such as @code … @endcode, into a fenced
+ * codeBlock turns a verbatim block, such as \@code … \@endcode, into a fenced
  * block, keeping its lines but not the margin they share.
  *
  * @param v The block.

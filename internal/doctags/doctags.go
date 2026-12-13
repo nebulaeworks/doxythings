@@ -22,7 +22,7 @@ type tagFile struct {
 }
 
 /**
- * tagCompound is one <compound> element.
+ * tagCompound is one compound element of the tag file.
  */
 type tagCompound struct {
 	/** Kind is class, struct, namespace, file and so on. */
@@ -36,7 +36,7 @@ type tagCompound struct {
 }
 
 /**
- * tagMember is one <member> element.
+ * tagMember is one member element of a compound.
  */
 type tagMember struct {
 	/** Kind is function, variable, typedef, enumeration and so on. */

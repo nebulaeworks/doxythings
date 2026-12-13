@@ -130,6 +130,8 @@ type Node struct {
 	OpCode string `json:"opcode"`
 	/** IsArrow marks a member access through ->. */
 	IsArrow bool `json:"isArrow"`
+	/** CastKind is a cast expression's kind, such as NoOp or LValueToRValue. */
+	CastKind string `json:"castKind"`
 	/** ReferencedDecl is what a DeclRefExpr names. */
 	ReferencedDecl *Node `json:"referencedDecl"`
 	/** ReferencedMemberDecl is the id of what a MemberExpr names. */
